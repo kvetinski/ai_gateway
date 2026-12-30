@@ -1,0 +1,74 @@
+{{- range $name,$service := .Values.components }}
+{{- $config := get $.Values.configs $name }}
+{{- if $config }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+data:
+{{ $config | toYaml | indent 2 }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: {app: {{ $name }}}
+  ports:
+  {{- range $service.ports }}
+    - {name: port-{{ . }}, port: {{ . }}}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+      annotations:
+        checksum: {{ $config | toJson | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: {{ $name }}
+          image: {{ $service.image }}
+          imagePullPolicy: IfNotPresent
+          readinessProbe:
+            tcpSocket: {port: {{ first $service.ports }}}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          {{- if eq $name "collector" }}
+          args: ["--config=/etc/collector.yaml"]
+          {{- else if eq $name "grafana" }}
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+          {{- end }}
+          {{- if $config }}
+          volumeMounts:
+            {{- range $file,$_ := $config }}
+            - name: config
+              subPath: {{ $file }}
+              {{- if eq $name "collector" }}
+              mountPath: /etc/collector.yaml
+              {{- else if eq $name "prometheus" }}
+              mountPath: /etc/prometheus/{{ $file }}
+              {{- else if hasSuffix ".json" $file }}
+              mountPath: /dashboards/{{ $file }}
+              {{- else }}
+              mountPath: /etc/grafana/provisioning/{{ trimSuffix ".yaml" $file }}/{{ $file }}
+              {{- end }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+          {{- end }}
+{{- end }}

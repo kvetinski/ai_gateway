@@ -4,7 +4,8 @@ bootstrap:
 	docker compose version
 up:
 	docker compose build gateway ai
-	docker compose up -d --no-build
+	docker compose up -d --no-build db ollama collector prometheus grafana jaeger
+	docker compose up -d --no-build --force-recreate ai mock-a mock-b gateway
 down:
 	docker compose down
 test:
@@ -39,3 +40,9 @@ kind-up:
 	mkdir -p reports
 	kind create cluster --name ai-gateway --image $(KIND_IMAGE) --kubeconfig $(KUBEFILE) --wait 2m
 	KUBECONFIG=$(KUBEFILE) kind load docker-image --name ai-gateway pgvector/pgvector:pg16 aig-ai:dev aig-gateway:dev
+.PHONY: infra-up deploy
+infra-up:
+	terraform -chdir=deployments/terraform init
+	terraform -chdir=deployments/terraform apply -auto-approve
+deploy:
+	bash deployments/cluster.sh
