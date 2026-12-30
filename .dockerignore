@@ -1,0 +1,9 @@
+.git
+review
+.env
+.venv
+reports
+**/.terraform
+**/*.tfstate*
+bin
+**/__pycache__
