@@ -7,9 +7,20 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from presidio_analyzer import AnalyzerEngine
+from presidio_analyzer.predefined_recognizers import EmailRecognizer
+from tldextract import TLDExtract
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 from threading import Lock
 from sentence_transformers import SentenceTransformer
+
+class OfflineEmailRecognizer(EmailRecognizer):
+    """Use the bundled suffix list so request processing never needs a lookup."""
+
+    suffixes = TLDExtract(cache_dir=None, suffix_list_urls=())
+
+    def validate_result(self, pattern_text: str):
+        return bool(self.suffixes(pattern_text).fqdn)
+
 
 app = FastAPI(docs_url=None, redoc_url=None)
 if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
@@ -23,6 +34,8 @@ engine = NlpEngineProvider(nlp_configuration={
     "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
 }).create_engine()
 analyzer = AnalyzerEngine(nlp_engine=engine, supported_languages=["en"])
+analyzer.registry.remove_recognizer("EmailRecognizer")
+analyzer.registry.add_recognizer(OfflineEmailRecognizer())
 labels = {"EMAIL_ADDRESS": "EMAIL", "IP_ADDRESS": "IP", "PHONE_NUMBER": "PHONE",
           "CREDIT_CARD": "CARD", "PERSON": "PERSON"}
 lock = Lock()
