@@ -76,7 +76,21 @@ func (p OpenAI) Complete(ctx context.Context, b config.Backend, q Chat) (*http.R
 	return p.Client.Do(req)
 }
 
+type Tokens struct {
+	Input  int64 `json:"prompt_tokens"`
+	Output int64 `json:"completion_tokens"`
+}
+
+func parseUsage(raw json.RawMessage) *Tokens {
+	var t = Tokens{-1, -1}
+	if json.Unmarshal(raw, &t) != nil || t.Input < 0 || t.Output < 0 {
+		return nil
+	}
+	return &t
+}
+
 type Result struct {
+	Usage      *Tokens
 	Status     int
 	Committed  bool
 	Incomplete bool
@@ -91,13 +105,16 @@ func Relay(w http.ResponseWriter, resp *http.Response, q Chat) Result {
 		return relayStream(w, resp.Body, q.StreamOptions != nil && q.StreamOptions.IncludeUsage)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	var out struct{ Choices []json.RawMessage }
+	var out struct {
+		Choices []json.RawMessage
+		Usage   json.RawMessage
+	}
 	if err != nil || json.Unmarshal(body, &out) != nil || len(out.Choices) == 0 {
 		return Result{Status: 502}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, err = w.Write(body)
-	return Result{Status: 200, Committed: true, Incomplete: err != nil}
+	return Result{Usage: parseUsage(out.Usage), Status: 200, Committed: true, Incomplete: err != nil}
 }
 
 // A failure before the first validated event leaves the response untouched for failover.
@@ -133,6 +150,7 @@ func relayStream(w http.ResponseWriter, body io.Reader, includeUsage bool) Resul
 			if !result.Committed || len(event.Usage) == 0 {
 				break
 			}
+			result.Usage = parseUsage(event.Usage)
 			if !includeUsage {
 				continue
 			}

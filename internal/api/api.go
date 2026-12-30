@@ -7,6 +7,7 @@ import (
 	"aigateway/internal/provider"
 	"aigateway/internal/resilience"
 	"aigateway/internal/router"
+	"aigateway/internal/usage"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"time"
@@ -53,6 +55,14 @@ func New(c config.Config, db *sql.DB, keys auth.Keys) http.Handler {
 			})
 		})
 		r.Get("/v1/models", s.models)
+		r.Get("/v1/usage", func(w http.ResponseWriter, r *http.Request) {
+			data, err := usage.Summary(r.Context(), db, auth.ID(r.Context()))
+			if err != nil {
+				fail(w, 503, "accounting unavailable")
+				return
+			}
+			reply(w, 200, json.RawMessage(data))
+		})
 		r.Post("/v1/chat/completions", s.chat)
 	})
 	return r
@@ -90,6 +100,17 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "unknown model")
 		return
 	}
+	record := usage.Record{Key: auth.ID(ctx), Alias: q.Model, Status: 503, Start: time.Now()}
+	defer func() {
+		if s.db == nil {
+			return
+		}
+		save, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer stop()
+		if err := record.Save(save, s.db); err != nil {
+			slog.Error("usage persistence failed", "error", err)
+		}
+	}()
 	texts := make([]string, len(q.Messages))
 	for i, m := range q.Messages {
 		texts[i] = m.Content
@@ -117,13 +138,19 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 			target.Release()
 			continue
 		}
+		start := time.Now()
 		result := s.attempt(ctx, w, target, q)
+		record.Attempts = append(record.Attempts, usage.Attempt{Backend: target.Backend, Result: result, Duration: time.Since(start)})
 		attempts++
 		target.Release()
 		transient := resilience.Transient(result.Status) || result.Incomplete
 		target.Circuit.Finish(gen, transient && ctx.Err() == nil, time.Now())
 		if result.Committed || ctx.Err() != nil {
 			if result.Committed {
+				record.Status = 200
+				if result.Incomplete {
+					record.Status = 502
+				}
 				return
 			}
 			break
@@ -146,6 +173,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	if ctx.Err() != nil {
 		status = 504
 	}
+	record.Status = status
 	fail(w, status, "inference unavailable")
 }
 func (s *Server) attempt(ctx context.Context, w http.ResponseWriter, target *router.Target, q provider.Chat) provider.Result {

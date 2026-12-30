@@ -7,7 +7,12 @@ import (
 	"time"
 )
 
+type Price struct {
+	Version       string
+	Input, Output float64
+}
 type Backend struct {
+	Price  *Price
 	Weight int
 	Limit  int
 	Queue  int

@@ -25,3 +25,5 @@ providers:
     url: https://api.openai.com/v1
     model: gpt-4o-mini
     key_env: OPENAI_API_KEY
+    # Illustrative USD per million tokens. Replace with your contract rates.
+    price: {version: example-v1, input: 0.15, output: 0.60}

@@ -46,3 +46,13 @@ func TestCancelUpstream(t *testing.T) {
 		t.Fatal("not canceled")
 	}
 }
+func TestStreamUsage(t *testing.T) {
+	w := httptest.NewRecorder()
+	r := relayStream(w, strings.NewReader("data: {\"choices\":[{}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":7}}\n\ndata: [DONE]\n\n"), false)
+	if r.Incomplete || r.Usage == nil || r.Usage.Output != 7 || strings.Contains(w.Body.String(), "usage") {
+		t.Fatal(r)
+	}
+	if parseUsage([]byte("{}")) != nil {
+		t.Fatal("missing usage should be unknown")
+	}
+}
