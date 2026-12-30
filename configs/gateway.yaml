@@ -5,3 +5,7 @@ providers:
     url: http://ollama:11434/v1
     model: qwen2.5:1.5b
     local: true
+  - name: hosted
+    url: https://api.openai.com/v1
+    model: gpt-4o-mini
+    key_env: OPENAI_API_KEY

@@ -39,6 +39,17 @@ func Load() (Config, error) {
 	if v := os.Getenv("GATEWAY_LISTEN"); v != "" {
 		c.Listen = v
 	}
+	enabled := c.Providers[:0]
+	for _, b := range c.Providers {
+		if b.KeyEnv != "" && os.Getenv(b.KeyEnv) == "" {
+			continue
+		}
+		if u := os.Getenv("OLLAMA_URL"); b.Name == "ollama" && u != "" {
+			b.URL = u
+		}
+		enabled = append(enabled, b)
+	}
+	c.Providers = enabled
 	if len(c.Providers) == 0 {
 		return c, errors.New("no providers")
 	}

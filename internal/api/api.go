@@ -45,7 +45,7 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	q, err := provider.Decode(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil || q.Stream {
+	if err != nil {
 		fail(w, 400, "invalid or unsupported chat request")
 		return
 	}
@@ -56,7 +56,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		resp, err := s.upstream.Complete(ctx, b, q)
-		if err == nil && provider.Relay(w, resp).Committed {
+		if err == nil && provider.Relay(w, resp, q).Committed {
 			return
 		}
 		fail(w, 502, "provider failed")

@@ -8,3 +8,6 @@ down:
 	docker compose down
 test:
 	go test -race ./...
+.PHONY: models
+models:
+	docker compose exec -T ollama ollama pull qwen2.5:1.5b
