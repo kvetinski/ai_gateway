@@ -2,11 +2,13 @@ package router
 
 import (
 	"aigateway/internal/config"
+	"aigateway/internal/resilience"
 	"context"
 	"sync"
 )
 
 type Target struct {
+	Circuit          resilience.Breaker
 	Backend          config.Backend
 	active, admitted chan struct{}
 	score            int

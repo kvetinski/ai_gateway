@@ -4,6 +4,7 @@ import (
 	"aigateway/internal/auth"
 	"aigateway/internal/config"
 	"aigateway/internal/provider"
+	"aigateway/internal/resilience"
 	"aigateway/internal/router"
 	"context"
 	"database/sql"
@@ -12,7 +13,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"math/rand/v2"
 	"net/http"
+	"time"
 )
 
 var requests = promauto.NewCounter(prometheus.CounterOpts{Name: "gateway_requests_total", Help: "Authenticated chat requests."})
@@ -86,17 +89,61 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "unknown model")
 		return
 	}
-	for _, target := range targets {
+	attempts := 0
+	status := 503
+	// Prefer a different backend. Allow one retry on a sole healthy backend.
+	for _, target := range append(targets, targets...) {
+		if attempts == 2 || ctx.Err() != nil {
+			break
+		}
 		if !target.Acquire(ctx) {
 			continue
 		}
-		defer target.Release()
-		resp, err := s.upstream.Complete(ctx, target.Backend, q)
-		if err == nil && provider.Relay(w, resp, q).Committed {
-			return
+		gen, allowed := target.Circuit.Allow(time.Now())
+		if !allowed {
+			target.Release()
+			continue
 		}
-		fail(w, 502, "provider failed")
-		return
+		result := s.attempt(ctx, w, target, q)
+		attempts++
+		target.Release()
+		transient := resilience.Transient(result.Status) || result.Incomplete
+		target.Circuit.Finish(gen, transient && ctx.Err() == nil, time.Now())
+		if result.Committed || ctx.Err() != nil {
+			if result.Committed {
+				return
+			}
+			break
+		}
+		status = 502
+		if !transient {
+			if result.Status == 400 {
+				status = 400
+			}
+			break
+		}
+		if attempts < 2 {
+			wait := 200 * time.Millisecond * time.Duration(1<<(attempts-1))
+			select {
+			case <-ctx.Done():
+			case <-time.After(wait + rand.N(wait/2)):
+			}
+		}
 	}
-	fail(w, 503, "provider capacity exhausted")
+	if ctx.Err() != nil {
+		status = 504
+	}
+	fail(w, status, "inference unavailable")
+}
+func (s *Server) attempt(ctx context.Context, w http.ResponseWriter, target *router.Target, q provider.Chat) provider.Result {
+	if s.config.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.config.Timeout)
+		defer cancel()
+	}
+	resp, err := s.upstream.Complete(ctx, target.Backend, q)
+	if err != nil {
+		return provider.Result{Status: 502}
+	}
+	return provider.Relay(w, resp, q)
 }

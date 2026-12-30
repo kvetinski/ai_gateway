@@ -26,3 +26,16 @@ func TestChat(t *testing.T){
  }
  if send(h,"wrong",chat).Code!=401||send(h,"key","{}").Code!=400{t.Fatal("validation")}
 }
+func TestFailover(t *testing.T){
+ for _,tc:=range []struct{fault string;want int;retry bool}{
+ {`{"status":429}`,200,true},{`{"status":503}`,200,true},{`{"status":400}`,400,false},{`{"interrupt":true}`,200,false},
+ }{
+ primary:=httptest.NewServer(mock.New());defer primary.Close()
+ resp,err:=http.Post(primary.URL+"/fault","application/json",strings.NewReader(tc.fault));if err!=nil{t.Fatal(err)};resp.Body.Close()
+ backup:=httptest.NewServer(mock.New());defer backup.Close()
+ keys,_:=auth.New(t.Context(),nil,"key",10)
+ h:=api.New(config.Config{Deadline:time.Second,Providers:[]config.Backend{{URL:primary.URL+"/v1",Model:"first"},{URL:backup.URL+"/v1",Model:"second"}}},nil,keys)
+ w:=send(h,"key",strings.Replace(stream,"balanced","reliable",1))
+ if w.Code!=tc.want||strings.Contains(w.Body.String(),"second")!=tc.retry||strings.Contains(w.Body.String(),"[DONE]")!=tc.retry{t.Fatal(tc,w.Body.String())}
+ }
+}

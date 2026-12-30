@@ -1,0 +1,48 @@
+package resilience
+
+import (
+	"sync"
+	"time"
+)
+
+// A generation prevents late completions from reopening or closing a newer circuit.
+type Breaker struct {
+	mu         sync.Mutex
+	failures   int
+	until      time.Time
+	probing    bool
+	generation uint64
+}
+
+func (b *Breaker) Allow(now time.Time) (uint64, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if now.Before(b.until) || b.probing {
+		return 0, false
+	}
+	b.probing = !b.until.IsZero()
+	return b.generation, true
+}
+func (b *Breaker) Finish(g uint64, failed bool, now time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if g != b.generation {
+		return
+	}
+	if failed {
+		b.failures++
+		if b.probing || b.failures >= 5 {
+			b.until = now.Add(30 * time.Second)
+			b.generation++
+		}
+	} else {
+		b.failures = 0
+		b.until = time.Time{}
+		if b.probing {
+			b.generation++
+		}
+	}
+	b.probing = false
+}
+func (b *Breaker) Open() bool { b.mu.Lock(); defer b.mu.Unlock(); return !b.until.IsZero() }
+func Transient(code int) bool { return code == 429 || code >= 500 && code <= 599 }

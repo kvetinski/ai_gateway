@@ -19,6 +19,7 @@ type Backend struct {
 	Local  bool
 }
 type Config struct {
+	Timeout   time.Duration
 	RPM       int
 	Providers []Backend
 	Listen    string
@@ -26,7 +27,7 @@ type Config struct {
 }
 
 func Load() (Config, error) {
-	c := Config{RPM: 6000, Listen: ":8080", Deadline: 60 * time.Second}
+	c := Config{Timeout: 45 * time.Second, RPM: 6000, Listen: ":8080", Deadline: 60 * time.Second}
 	path := os.Getenv("GATEWAY_CONFIG")
 	if path == "" {
 		path = "configs/gateway.yaml"
@@ -68,7 +69,7 @@ func Load() (Config, error) {
 			return c, errors.New("invalid provider")
 		}
 	}
-	if c.Deadline <= 0 {
+	if c.Deadline <= 0 || c.Timeout <= 0 {
 		return c, errors.New("invalid deadline")
 	}
 	return c, nil
