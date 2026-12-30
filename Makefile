@@ -46,3 +46,15 @@ infra-up:
 	terraform -chdir=deployments/terraform apply -auto-approve
 deploy:
 	bash deployments/cluster.sh
+.PHONY: benchmark profile
+benchmark:
+	GATEWAY_KEYS="$${GATEWAY_KEYS:-demo-key}" bash tests/load/bench.sh
+profile:
+	mkdir -p reports
+	go test -run '^$$' -bench BenchmarkProxy -benchtime 5s -benchmem -cpuprofile reports/cpu.prof -o reports/proxy.test ./tests/integration
+	go tool pprof -top -nodecount=15 reports/proxy.test reports/cpu.prof > reports/profile.txt
+.PHONY: demo-failover record
+demo-failover:
+	python3 tests/load/failover.py
+record:
+	python3 tests/load/failover.py --record
