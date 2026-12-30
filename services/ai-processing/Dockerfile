@@ -4,6 +4,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r requirements.txt
 RUN python -c "import spacy; spacy.load('en_core_web_sm')"
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2',revision='c9745ed1d9f207416be6d2e6f8de32d1f16199bf').save('/model')"
+ENV HF_HUB_OFFLINE=1
 COPY *.py .
 USER 65532
 CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8000","--no-access-log"]

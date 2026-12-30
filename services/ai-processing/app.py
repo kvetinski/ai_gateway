@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from presidio_analyzer import AnalyzerEngine
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 from threading import Lock
+from sentence_transformers import SentenceTransformer
 
 app = FastAPI(docs_url=None, redoc_url=None)
 if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
@@ -25,6 +26,8 @@ analyzer = AnalyzerEngine(nlp_engine=engine, supported_languages=["en"])
 labels = {"EMAIL_ADDRESS": "EMAIL", "IP_ADDRESS": "IP", "PHONE_NUMBER": "PHONE",
           "CREDIT_CARD": "CARD", "PERSON": "PERSON"}
 lock = Lock()
+encoder = SentenceTransformer("/model", device="cpu")
+encode_lock = Lock()
 
 
 class Batch(BaseModel):
@@ -58,3 +61,8 @@ def redact(batch: Batch):
             cursor = match.end
         output.append("".join(pieces) + text[cursor:])
     return {"texts": output, "counts": counts}
+@app.post("/embed")
+def embed(batch: Batch):
+    with encode_lock:
+        vectors = encoder.encode(batch.texts, normalize_embeddings=True)
+    return {"vectors": vectors.tolist()}

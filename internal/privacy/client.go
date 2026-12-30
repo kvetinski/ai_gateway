@@ -57,3 +57,15 @@ func (c Client) Redact(ctx context.Context, texts []string) ([]string, error) {
 	}
 	return v.Texts, nil
 }
+func (c Client) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	var v struct{ Vectors [][]float32 }
+	if err := c.post(ctx, "/embed", texts, &v); err != nil || len(v.Vectors) != len(texts) {
+		return nil, unavailable
+	}
+	for _, vec := range v.Vectors {
+		if len(vec) != 384 {
+			return nil, unavailable
+		}
+	}
+	return v.Vectors, nil
+}
