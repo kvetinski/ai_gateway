@@ -14,7 +14,7 @@ func TestSplitAndIsolation(t *testing.T) {
 			n++
 		}
 	}
-	if n != 700 || len(r.Candidates("local")) != 1 || len(r.Models()) != 3 || r.Candidates("unknown") != nil {
+	if n != 700 || len(r.Candidates("local")) != 1 || len(r.Models()) != 4 || r.Candidates("unknown") != nil {
 		t.Fatal(n)
 	}
 	if r.Candidates("reliable")[0].Backend.Name != "a" {

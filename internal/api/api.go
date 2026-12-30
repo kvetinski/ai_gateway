@@ -137,6 +137,12 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	for i := range q.Messages {
 		q.Messages[i].Content = safe[i]
 	}
+	if q.Model == "runbook-assistant" {
+		if code := s.ground(ctx, w, &q); code != 0 {
+			record.Status = code
+			return
+		}
+	}
 	attempts := 0
 	status := 503
 	// Prefer a different backend. Allow one retry on a sole healthy backend.

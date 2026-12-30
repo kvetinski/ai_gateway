@@ -48,6 +48,7 @@ func New(backends []config.Backend) *Router {
 		t := &Target{Backend: b, active: make(chan struct{}, b.Limit), admitted: make(chan struct{}, b.Limit+b.Queue)}
 		if b.Local {
 			r.pools["local"] = append(r.pools["local"], t)
+			r.pools["runbook-assistant"] = r.pools["local"]
 		}
 		if b.Mock {
 			mocks = append(mocks, t)
@@ -67,7 +68,7 @@ func New(backends []config.Backend) *Router {
 }
 func (r *Router) Models() []string {
 	var names []string
-	for _, name := range []string{"balanced", "reliable", "local"} {
+	for _, name := range []string{"balanced", "reliable", "local", "runbook-assistant"} {
 		if len(r.pools[name]) > 0 {
 			names = append(names, name)
 		}
