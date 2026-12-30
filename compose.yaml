@@ -6,6 +6,8 @@ services:
       GATEWAY_KEYS: ${GATEWAY_KEYS:-demo-key}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
+      ai:
+        condition: service_healthy
       db:
         condition: service_healthy
     ports: ["127.0.0.1:8080:8080"]
@@ -17,6 +19,13 @@ services:
     build: .
     entrypoint: ["/mock"]
     ports: ["127.0.0.1:18082:8081"]
+  ai:
+    build: ./services/ai-processing
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
   db:
     image: pgvector/pgvector:pg16
     environment: {POSTGRES_USER: gateway, POSTGRES_PASSWORD: demo}

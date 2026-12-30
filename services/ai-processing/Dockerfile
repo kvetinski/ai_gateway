@@ -1,0 +1,9 @@
+FROM python:3.12-slim-bookworm
+ENV PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1 OMP_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r requirements.txt
+RUN python -c "import spacy; spacy.load('en_core_web_sm')"
+COPY *.py .
+USER 65532
+CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8000","--no-access-log"]

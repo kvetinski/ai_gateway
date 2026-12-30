@@ -19,6 +19,7 @@ type Backend struct {
 	Local  bool
 }
 type Config struct {
+	AIURL     string
 	Timeout   time.Duration
 	RPM       int
 	Providers []Backend
@@ -27,7 +28,7 @@ type Config struct {
 }
 
 func Load() (Config, error) {
-	c := Config{Timeout: 45 * time.Second, RPM: 6000, Listen: ":8080", Deadline: 60 * time.Second}
+	c := Config{AIURL: "http://ai:8000", Timeout: 45 * time.Second, RPM: 6000, Listen: ":8080", Deadline: 60 * time.Second}
 	path := os.Getenv("GATEWAY_CONFIG")
 	if path == "" {
 		path = "configs/gateway.yaml"
@@ -44,6 +45,9 @@ func Load() (Config, error) {
 	}
 	if v := os.Getenv("GATEWAY_LISTEN"); v != "" {
 		c.Listen = v
+	}
+	if url := os.Getenv("AI_URL"); url != "" {
+		c.AIURL = url
 	}
 	enabled := c.Providers[:0]
 	for _, b := range c.Providers {

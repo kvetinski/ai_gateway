@@ -3,6 +3,7 @@ package api
 import (
 	"aigateway/internal/auth"
 	"aigateway/internal/config"
+	"aigateway/internal/privacy"
 	"aigateway/internal/provider"
 	"aigateway/internal/resilience"
 	"aigateway/internal/router"
@@ -88,6 +89,18 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	if len(targets) == 0 {
 		fail(w, 404, "unknown model")
 		return
+	}
+	texts := make([]string, len(q.Messages))
+	for i, m := range q.Messages {
+		texts[i] = m.Content
+	}
+	safe, err := (privacy.Client{URL: s.config.AIURL}).Redact(ctx, texts)
+	if err != nil {
+		fail(w, 503, "redaction unavailable")
+		return
+	}
+	for i := range q.Messages {
+		q.Messages[i].Content = safe[i]
 	}
 	attempts := 0
 	status := 503

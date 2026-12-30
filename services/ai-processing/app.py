@@ -1,0 +1,48 @@
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+from presidio_analyzer import AnalyzerEngine
+from presidio_analyzer.nlp_engine import NlpEngineProvider
+from threading import Lock
+
+app = FastAPI(docs_url=None, redoc_url=None)
+engine = NlpEngineProvider(nlp_configuration={
+    "nlp_engine_name": "spacy",
+    "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
+}).create_engine()
+analyzer = AnalyzerEngine(nlp_engine=engine, supported_languages=["en"])
+labels = {"EMAIL_ADDRESS": "EMAIL", "IP_ADDRESS": "IP", "PHONE_NUMBER": "PHONE",
+          "CREDIT_CARD": "CARD", "PERSON": "PERSON"}
+lock = Lock()
+
+
+class Batch(BaseModel):
+    texts: list[str] = Field(min_length=1, max_length=256)
+
+
+@app.get("/healthz")
+def health():
+    return {"ok": True}
+
+
+@app.post("/redact")
+def redact(batch: Batch):
+    mapping, counts, output = {}, {}, []
+    for text in batch.texts:
+        with lock:
+            matches = analyzer.analyze(text=text, language="en", entities=list(labels))
+        pieces, cursor = [], 0
+        for match in sorted(matches, key=lambda m: (m.start, -m.end, -m.score)):
+            if match.start < cursor:
+                # Hide the tail of partially overlapping detections as well.
+                cursor = max(cursor, match.end)
+                continue
+            label = labels[match.entity_type]
+            value = text[match.start:match.end]
+            key = (label, value)
+            if key not in mapping:
+                counts[label] = counts.get(label, 0) + 1
+                mapping[key] = f"[{label}_{counts[label]}]"
+            pieces.extend((text[cursor:match.start], mapping[key]))
+            cursor = match.end
+        output.append("".join(pieces) + text[cursor:])
+    return {"texts": output, "counts": counts}
