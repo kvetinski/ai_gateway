@@ -7,9 +7,17 @@ import (
 	"time"
 )
 
+type Backend struct {
+	Name   string
+	URL    string
+	Model  string
+	KeyEnv string `yaml:"key_env"`
+	Local  bool
+}
 type Config struct {
-	Listen   string
-	Deadline time.Duration
+	Providers []Backend
+	Listen    string
+	Deadline  time.Duration
 }
 
 func Load() (Config, error) {
@@ -30,6 +38,14 @@ func Load() (Config, error) {
 	}
 	if v := os.Getenv("GATEWAY_LISTEN"); v != "" {
 		c.Listen = v
+	}
+	if len(c.Providers) == 0 {
+		return c, errors.New("no providers")
+	}
+	for _, b := range c.Providers {
+		if b.Name == "" || b.URL == "" || b.Model == "" {
+			return c, errors.New("invalid provider")
+		}
 	}
 	if c.Deadline <= 0 {
 		return c, errors.New("invalid deadline")
