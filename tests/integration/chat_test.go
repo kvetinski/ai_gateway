@@ -116,7 +116,7 @@ func TestPrivacy(t *testing.T) {
 		if err != nil || q.Messages[0].Content != "[EMAIL_1]" {
 			t.Error("unsafe input")
 		}
-		w.Write([]byte(`{"choices":[{}]}`))
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
 	}))
 	defer up.Close()
 	keys, _ := auth.New(t.Context(), nil, "key", 10)
@@ -159,15 +159,49 @@ func TestAttemptBudgetAndLocalBoundary(t *testing.T) {
 		t.Fatal("retry budget violated")
 	}
 }
-func TestInvalidFirstEvent(t *testing.T) {
-	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("data: invalid\n\n")) }))
-	defer primary.Close()
-	backup := httptest.NewServer(mock.New())
-	defer backup.Close()
-	keys, _ := auth.New(t.Context(), nil, "key", 10)
-	h := api.New(config.Config{AIURL: processor(t), Deadline: 2 * time.Second, Providers: []config.Backend{{Name: "a", URL: primary.URL}, {Name: "b", URL: backup.URL + "/v1", Model: "backup"}}}, nil, keys)
-	w := send(h, "key", strings.Replace(stream, "balanced", "reliable", 1))
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "backup") || strings.Contains(w.Body.String(), "invalid") {
-		t.Fatal(w.Body.String())
+func TestMalformedCompletionFailover(t *testing.T) {
+	const first = "data: " + `{"choices":[{"delta":{"role":"assistant"}}]}` + "\n\n"
+	const bad = "data: " + `{"choices":[null]}` + "\n\ndata: [DONE]\n\n"
+	for _, tc := range []struct {
+		name, request, reply string
+		committed            bool
+	}{
+		{"invalid JSON", chat, `{"choices":[null]}`, false},
+		{"missing content", chat, `{"choices":[{"message":{"role":"assistant"}}]}`, false},
+		{"invalid event", stream, "data: invalid\n\n", false},
+		{"null delta choice", stream, bad, false},
+		{"missing delta", stream, "data: {\"choices\":[{}]}\n\n", false},
+		{"broken continuation", stream, first + bad, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Write([]byte(tc.reply))
+			}))
+			defer primary.Close()
+			var retries atomic.Int32
+			secondary := mock.New()
+			backup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				retries.Add(1)
+				secondary.ServeHTTP(w, r)
+			}))
+			defer backup.Close()
+			keys, _ := auth.New(t.Context(), nil, "key", 10)
+			h := api.New(config.Config{AIURL: processor(t), Deadline: 2 * time.Second, Providers: []config.Backend{
+				{Name: "a", URL: primary.URL}, {Name: "b", URL: backup.URL + "/v1", Model: "backup"},
+			}}, nil, keys)
+			w := send(h, "key", strings.Replace(tc.request, "balanced", "reliable", 1))
+			body := w.Body.String()
+			if w.Code != 200 {
+				t.Fatal(w.Code, body)
+			}
+			if tc.committed {
+				if retries.Load() != 0 || body != first {
+					t.Fatal("committed stream was replayed or corrupted", body)
+				}
+			} else if retries.Load() != 1 || !strings.Contains(body, "backup") || strings.Contains(body, tc.reply) ||
+				strings.Contains(body, "[DONE]") != (tc.request == stream) {
+				t.Fatal("expected only a valid backup response", body)
+			}
+		})
 	}
 }

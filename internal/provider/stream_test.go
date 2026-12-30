@@ -47,12 +47,43 @@ func TestCancelUpstream(t *testing.T) {
 	}
 }
 func TestStreamUsage(t *testing.T) {
-	w := httptest.NewRecorder()
-	r := relayStream(w, strings.NewReader("data: {\"choices\":[{}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":7}}\n\ndata: [DONE]\n\n"), false, time.Now())
-	if r.Incomplete || r.Usage == nil || r.Usage.Output != 7 || strings.Contains(w.Body.String(), "usage") {
-		t.Fatal(r)
+	const chunks = "data: " + `{"choices":[{"delta":{"role":"assistant"}}]}` + "\n\n" +
+		"data: " + `{"choices":[{"delta":{"content":"hello"}}]}` + "\n\n" +
+		"data: " + `{"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n"
+	const usage = "data: " + `{"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":7}}` + "\n\n"
+	const done = "data: [DONE]\n\n"
+	for _, include := range []bool{false, true} {
+		w := httptest.NewRecorder()
+		r := relayStream(w, strings.NewReader(chunks+usage+done), include, time.Now())
+		want := chunks + done
+		if include {
+			want = chunks + usage + done
+		}
+		if r.Incomplete || r.Usage == nil || r.Usage.Output != 7 || w.Body.String() != want {
+			t.Fatal(r, w.Body.String())
+		}
 	}
 	if parseUsage([]byte("{}")) != nil {
 		t.Fatal("missing usage should be unknown")
+	}
+}
+
+func TestInvalidStreamShapes(t *testing.T) {
+	const good = "data: " + `{"choices":[{"delta":{"content":"hello"}}]}` + "\n\n"
+	for _, raw := range []string{
+		`{"choices":[{"delta":{}}]}`,
+		`{"choices":[{"delta":{"role":"user"}}]}`,
+		`{"choices":[{"delta":{"content":42}}]}`,
+		`{"choices":[{"delta":{"content":"hi"}},null]}`,
+		`{"choices":[],"usage":{}}`,
+	} {
+		for _, prefix := range []string{"", good} {
+			w := httptest.NewRecorder()
+			body := prefix + "data: " + raw + "\n\ndata: [DONE]\n\n"
+			r := relayStream(w, strings.NewReader(body), true, time.Now())
+			if w.Body.String() != prefix || r.Committed != (prefix != "") || r.Incomplete != r.Committed {
+				t.Fatal(body, r, w.Body.String())
+			}
+		}
 	}
 }

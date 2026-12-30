@@ -98,6 +98,47 @@ type Result struct {
 	Incomplete bool
 }
 
+// Decode the supported text fields before forwarding the original bytes.
+// A pointer distinguishes missing or null content from an empty string.
+type responseMessage struct {
+	Role    string  `json:"role"`
+	Content *string `json:"content"`
+}
+
+type completion struct {
+	Choices []struct {
+		Message      *responseMessage `json:"message"`
+		Delta        *responseMessage `json:"delta"`
+		FinishReason string           `json:"finish_reason"`
+	} `json:"choices"`
+	Usage json.RawMessage `json:"usage"`
+}
+
+func (c completion) validMessages() bool {
+	for _, choice := range c.Choices {
+		m := choice.Message
+		if m == nil || m.Role != "assistant" || m.Content == nil {
+			return false
+		}
+	}
+	return len(c.Choices) > 0
+}
+
+func (c completion) validDeltas() bool {
+	for _, choice := range c.Choices {
+		d := choice.Delta
+		if d == nil || (d.Role != "" && d.Role != "assistant") {
+			return false
+		}
+		// An assistant role can open a stream. A finish reason can close
+		// it with an empty delta, even when neither chunk carries text.
+		if d.Role == "" && d.Content == nil && choice.FinishReason == "" {
+			return false
+		}
+	}
+	return true
+}
+
 func Relay(w http.ResponseWriter, resp *http.Response, q Chat, start time.Time) Result {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -106,12 +147,10 @@ func Relay(w http.ResponseWriter, resp *http.Response, q Chat, start time.Time) 
 	if q.Stream {
 		return relayStream(w, resp.Body, q.StreamOptions != nil && q.StreamOptions.IncludeUsage, start)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	var out struct {
-		Choices []json.RawMessage
-		Usage   json.RawMessage
-	}
-	if err != nil || json.Unmarshal(body, &out) != nil || len(out.Choices) == 0 {
+	const maxBody = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	var out completion
+	if err != nil || len(body) > maxBody || json.Unmarshal(body, &out) != nil || !out.validMessages() {
 		return Result{Status: 502}
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -142,31 +181,27 @@ func relayStream(w http.ResponseWriter, body io.Reader, includeUsage bool, start
 			}
 			return result
 		}
-		var event struct {
-			Choices []json.RawMessage
-			Usage   json.RawMessage
-		}
-		if json.Unmarshal(raw, &event) != nil || event.Choices == nil {
+		var event completion
+		if json.Unmarshal(raw, &event) != nil || event.Choices == nil || !event.validDeltas() {
 			break
 		}
 		if len(event.Choices) == 0 {
-			if !result.Committed || len(event.Usage) == 0 {
+			usage := parseUsage(event.Usage)
+			if !result.Committed || usage == nil {
 				break
 			}
-			result.Usage = parseUsage(event.Usage)
+			result.Usage = usage
 			if !includeUsage {
 				continue
 			}
 		}
 		if !result.Committed {
-
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
 			result = Result{Status: 200, Committed: true, Incomplete: true}
 		}
 		if !observed && len(event.Choices) > 0 {
-			var first struct{ Delta struct{ Content string } }
-			if json.Unmarshal(event.Choices[0], &first) == nil && first.Delta.Content != "" {
+			if content := event.Choices[0].Delta.Content; content != nil && *content != "" {
 				telemetry.Observe("first_token", start)
 				observed = true
 			}
