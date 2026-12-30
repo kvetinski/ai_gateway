@@ -14,11 +14,11 @@ services:
     ports: ["127.0.0.1:8080:8080"]
   mock-a:
     build: .
-    entrypoint: ["/mock"]
+    entrypoint: ["/mock-provider"]
     ports: ["127.0.0.1:18081:8081"]
   mock-b:
     build: .
-    entrypoint: ["/mock"]
+    entrypoint: ["/mock-provider"]
     ports: ["127.0.0.1:18082:8081"]
   ai:
     build: ./services/ai-processing

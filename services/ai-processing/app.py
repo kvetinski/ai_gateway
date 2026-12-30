@@ -61,6 +61,22 @@ def redact(batch: Batch):
             cursor = match.end
         output.append("".join(pieces) + text[cursor:])
     return {"texts": output, "counts": counts}
+@app.post("/chunk")
+def chunk(batch: Batch):
+    groups = []
+    for text in batch.texts:
+        offsets = encoder.tokenizer(text, add_special_tokens=False,
+                                    return_offsets_mapping=True)["offset_mapping"]
+        parts = []
+        for start in range(0, len(offsets), 170):
+            end = min(start + 200, len(offsets))
+            parts.append(text[offsets[start][0]:offsets[end - 1][1]])
+            if end == len(offsets):
+                break
+        groups.append(parts)
+    return {"chunks": groups}
+
+
 @app.post("/embed")
 def embed(batch: Batch):
     with encode_lock:

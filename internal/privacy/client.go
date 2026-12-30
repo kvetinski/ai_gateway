@@ -69,3 +69,10 @@ func (c Client) Embed(ctx context.Context, texts []string) ([][]float32, error) 
 	}
 	return v.Vectors, nil
 }
+func (c Client) Chunk(ctx context.Context, texts []string) ([][]string, error) {
+	var v struct{ Chunks [][]string }
+	if err := c.post(ctx, "/chunk", texts, &v); err != nil || len(v.Chunks) != len(texts) {
+		return nil, unavailable
+	}
+	return v.Chunks, nil
+}
