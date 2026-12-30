@@ -197,9 +197,17 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 			telemetry.Cost.WithLabelValues(name).Add(*usd)
 		}
 		attempts++
-		target.Release()
 		transient := resilience.Transient(result.Status) || result.Incomplete
-		target.Circuit.Finish(gen, transient && ctx.Err() == nil, time.Now())
+		outcome := resilience.Inconclusive
+		if ctx.Err() == nil {
+			if transient {
+				outcome = resilience.Failure
+			} else if result.Committed {
+				outcome = resilience.Success
+			}
+		}
+		target.Circuit.Finish(gen, outcome, time.Now())
+		target.Release()
 		open := 0.
 		if target.Circuit.Open() {
 			open = 1

@@ -60,7 +60,7 @@ sequenceDiagram
 
 The mock pool is isolated to keep benchmarks deterministic and prevent billed failover. Real inference requires a deliberate mode change for routed aliases. Provider priority follows configuration order. Smooth weighted round robin chooses a primary for balanced traffic. A provider has an active limit and a bounded waiting queue. Excess requests try another eligible provider.
 
-The gateway allows two attempts within a 60-second request deadline, with a 45-second timeout per attempt. The first retry waits 200–300 ms including jitter. Only transport/protocol failures, 429 and 5xx responses qualify for replay. After five consecutive transient failures the circuit opens for 30 seconds. One half-open probe can reopen or close it. Generation numbers prevent stale completions from changing a newer circuit.
+The gateway allows two attempts within a 60-second request deadline, with a 45-second timeout per attempt. The first retry waits 200–300 ms including jitter. Only transport/protocol failures, 429 and 5xx responses qualify for replay. After five transient failures without a successful completion the circuit opens for 30 seconds. One half-open probe can reopen or close it. Client cancellation, an expired request deadline and non-retryable client errors preserve the failure count and release the probe slot. A provider timeout within the request deadline counts as a failure. Generation numbers prevent stale completions from changing a newer circuit.
 
 Local state avoids a distributed coordination service. Replicas have independent weights, budgets, limits and breaker observations. The default key allows 6,000 requests per minute per instance with an initial full token bucket. Its rate is stored on first registration.
 

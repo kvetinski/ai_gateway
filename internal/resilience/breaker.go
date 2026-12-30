@@ -5,6 +5,14 @@ import (
 	"time"
 )
 
+type Outcome int
+
+const (
+	Inconclusive Outcome = iota
+	Success
+	Failure
+)
+
 // A generation prevents late completions from reopening or closing a newer circuit.
 type Breaker struct {
 	mu         sync.Mutex
@@ -23,24 +31,28 @@ func (b *Breaker) Allow(now time.Time) (uint64, bool) {
 	b.probing = !b.until.IsZero()
 	return b.generation, true
 }
-func (b *Breaker) Finish(g uint64, failed bool, now time.Time) {
+func (b *Breaker) Finish(g uint64, outcome Outcome, now time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if g != b.generation {
 		return
 	}
-	if failed {
+	switch outcome {
+	case Failure:
 		b.failures++
 		if b.probing || b.failures >= 5 {
 			b.until = now.Add(30 * time.Second)
-			b.generation++
 		}
-	} else {
+	case Success:
 		b.failures = 0
 		b.until = time.Time{}
-		if b.probing {
-			b.generation++
-		}
+	case Inconclusive:
+		// Retain the failure count and cooldown so a probe can be replaced.
+	}
+	// Invalidate earlier attempts on opening and after every probe,
+	// including a cancelled probe whose replacement can start immediately.
+	if b.probing || !b.until.IsZero() {
+		b.generation++
 	}
 	b.probing = false
 }
