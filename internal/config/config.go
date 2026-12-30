@@ -8,6 +8,10 @@ import (
 )
 
 type Backend struct {
+	Weight int
+	Limit  int
+	Queue  int
+	Mock   bool
 	Name   string
 	URL    string
 	Model  string
@@ -54,7 +58,12 @@ func Load() (Config, error) {
 	if len(c.Providers) == 0 {
 		return c, errors.New("no providers")
 	}
+	seen := map[string]bool{}
 	for _, b := range c.Providers {
+		if seen[b.Name] || b.Limit < 0 || b.Queue < 0 || b.Weight < 0 {
+			return c, errors.New("duplicate backend or invalid limits")
+		}
+		seen[b.Name] = true
 		if b.Name == "" || b.URL == "" || b.Model == "" {
 			return c, errors.New("invalid provider")
 		}

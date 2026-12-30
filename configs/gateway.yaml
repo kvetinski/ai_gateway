@@ -1,10 +1,26 @@
 listen: ":8080"
 deadline: 60s
 providers:
+  - name: mock-a
+    url: http://mock-a:8081/v1
+    model: mock-primary
+    mock: true
+    weight: 70
+    limit: 64
+    queue: 64
+  - name: mock-b
+    url: http://mock-b:8081/v1
+    model: mock-secondary
+    mock: true
+    weight: 30
+    limit: 64
+    queue: 64
   - name: ollama
     url: http://ollama:11434/v1
     model: qwen2.5:1.5b
     local: true
+    limit: 2
+    queue: 8
   - name: hosted
     url: https://api.openai.com/v1
     model: gpt-4o-mini

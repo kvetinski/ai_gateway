@@ -4,6 +4,7 @@ import (
 	"aigateway/internal/auth"
 	"aigateway/internal/config"
 	"aigateway/internal/provider"
+	"aigateway/internal/router"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -17,13 +18,14 @@ import (
 var requests = promauto.NewCounter(prometheus.CounterOpts{Name: "gateway_requests_total", Help: "Authenticated chat requests."})
 
 type Server struct {
+	routes   *router.Router
 	config   config.Config
 	db       *sql.DB
 	upstream provider.Provider
 }
 
 func New(c config.Config, db *sql.DB, keys auth.Keys) http.Handler {
-	s := &Server{config: c, db: db, upstream: provider.OpenAI{Client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
+	s := &Server{config: c, routes: router.New(c.Providers), db: db, upstream: provider.OpenAI{Client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
 	r := chi.NewRouter()
 	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
 	r.Get("/healthz", ok)
@@ -65,8 +67,8 @@ func fail(w http.ResponseWriter, code int, message string) {
 }
 func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 	var models []map[string]any
-	for _, b := range s.config.Providers {
-		models = append(models, map[string]any{"id": b.Name, "object": "model", "created": 0, "owned_by": "gateway"})
+	for _, name := range s.routes.Models() {
+		models = append(models, map[string]any{"id": name, "object": "model", "created": 0, "owned_by": "gateway"})
 	}
 	reply(w, 200, map[string]any{"object": "list", "data": models})
 }
@@ -79,16 +81,22 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.config.Deadline)
 	defer cancel()
-	for _, b := range s.config.Providers {
-		if b.Name != q.Model {
+	targets := s.routes.Candidates(q.Model)
+	if len(targets) == 0 {
+		fail(w, 404, "unknown model")
+		return
+	}
+	for _, target := range targets {
+		if !target.Acquire(ctx) {
 			continue
 		}
-		resp, err := s.upstream.Complete(ctx, b, q)
+		defer target.Release()
+		resp, err := s.upstream.Complete(ctx, target.Backend, q)
 		if err == nil && provider.Relay(w, resp, q).Committed {
 			return
 		}
 		fail(w, 502, "provider failed")
 		return
 	}
-	fail(w, 404, "unknown model")
+	fail(w, 503, "provider capacity exhausted")
 }
