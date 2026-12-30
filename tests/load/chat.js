@@ -27,7 +27,15 @@ export default function () {
     model, stream,
     messages: [{role: 'user', content: 'Status for ops@example.org'}],
   });
+  const started = Date.now();
   const res = http.post(base + '/chat/completions', body, {headers});
-  check(res, {complete: r => r.status === 200 && r.body.includes(stream ? '[DONE]' : 'Mock response')});
+  const ended = Date.now();
+  const complete = check(res, {
+    complete: r => r.status === 200 && r.body.includes('Mock response') && (!stream || r.body.trimEnd().endsWith('[DONE]')),
+  });
+  // Emit only timing and outcome, excluding the setup GET and manual probes.
+  if (__ENV.OUTAGE_SAMPLES === '1') {
+    console.log('outage_sample ' + JSON.stringify([started, ended, complete, res.timings.duration]));
+  }
   if (__ENV.PAUSE) sleep(Number(__ENV.PAUSE));
 }

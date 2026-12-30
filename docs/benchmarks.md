@@ -24,7 +24,9 @@ Run `make benchmark` with the default mock pool. Each k6 run uses a fixed number
 
 Throughput flattened as concurrency rose. The current AI service serializes access to its NLP engine. Compare a second AI replica against these numbers before increasing upstream concurrency. The 50 ms target applies only to the isolated proxy. Real inference depends on model, hardware, context length and output length.
 
-Use `make demo-failover` to evaluate behavior under a temporary primary outage. The script requires primary recovery and a trace with a 503 followed by 200. k6 requires at least 99% complete responses during the run.
+Use `make demo-failover` to evaluate behavior under a temporary primary outage. The script waits for a successful k6 chat, injects a 503 and requires a two-attempt trace and primary recovery. The run fails if completion drops below 99% overall or in any of the three measured phases. Each phase must contain traffic.
+
+`reports/outage.json` contains counts, completion rates and nearest-rank p95 chat latency. The runner and k6 use the local Docker host's clock. The first phase ends before the fault command. The second counts requests that start after the mock acknowledges the fault and finish before the runner asks it to clear the fault. The third begins after a successful primary probe and a closed circuit. Requests crossing these boundaries or running during cooldown count toward a separate transition group and the overall result. Setup requests and manual probes are excluded.
 
 ## Recorded outage
 

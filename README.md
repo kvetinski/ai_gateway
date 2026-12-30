@@ -96,7 +96,7 @@ The tool returns source IDs, headings, excerpts and cosine similarity scores. Th
 | `make eval` · `make eval-live` | 40 deterministic cases, then real Qwen answers with separate baselines |
 | `make load-test` · `make benchmark` | Quick k6 run or a sweep over 10, 50 and 100 clients |
 | `make profile` | Isolated Go proxy latency, allocations and CPU profile |
-| `make demo-failover` | Inject 503s, inspect the trace, wait for recovery, validate success rate |
+| `make demo-failover` | Inject 503s, inspect the trace and check k6 completion before, during and after the fault in `reports/outage.json` |
 | `make record` | Capture a narrated terminal walkthrough including MCP and Qwen |
 | `make down` | Stop Compose services and retain model and database volumes |
 
