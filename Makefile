@@ -58,3 +58,8 @@ demo-failover:
 	python3 tests/load/failover.py
 record:
 	python3 tests/load/failover.py --record
+.PHONY: smoke-test kind-test
+smoke-test:
+	python3 tests/e2e/smoke.py
+kind-test:
+	bash tests/e2e/kind.sh

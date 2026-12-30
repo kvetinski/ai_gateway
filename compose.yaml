@@ -6,6 +6,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
       DATABASE_URL: postgres://gateway:demo@db/gateway?sslmode=disable
       GATEWAY_KEYS: ${GATEWAY_KEYS:-demo-key}
+      GATEWAY_MODE: ${GATEWAY_MODE:-demo}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       ai:
@@ -44,6 +45,8 @@ services:
   k6:
     image: grafana/k6:1.1.0
     profiles: [load]
+    environment:
+      API_KEY: ${K6_GATEWAY_KEY:-demo-key}
     volumes: ["./tests/load:/scripts:ro"]
   collector:
     image: otel/opentelemetry-collector:0.104.0

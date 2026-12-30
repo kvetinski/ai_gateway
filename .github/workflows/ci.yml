@@ -17,8 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose up -d --build --wait gateway mock-a mock-b
+      - run: docker compose build gateway ai
+      - run: docker compose up -d --no-build --wait gateway mock-a mock-b
       - run: make ingest && make eval
+      - run: pip install openai==1.109.1
+      - run: python tests/e2e/smoke.py --sdk
       - uses: actions/upload-artifact@v4
         if: always()
         with:

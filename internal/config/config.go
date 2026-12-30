@@ -54,8 +54,15 @@ func Load() (Config, error) {
 	if url := os.Getenv("AI_URL"); url != "" {
 		c.AIURL = url
 	}
+	mode := os.Getenv("GATEWAY_MODE")
+	if mode != "" && mode != "demo" && mode != "real" {
+		return c, errors.New("GATEWAY_MODE must be demo or real")
+	}
 	enabled := c.Providers[:0]
 	for _, b := range c.Providers {
+		if mode == "real" && b.Mock {
+			continue
+		}
 		if b.Name == "ollama" && os.Getenv("DISABLE_OLLAMA") == "true" {
 			continue
 		}
@@ -73,6 +80,9 @@ func Load() (Config, error) {
 	}
 	seen := map[string]bool{}
 	for _, b := range c.Providers {
+		if p := b.Price; p != nil && (p.Input < 0 || p.Output < 0 || p.Version == "") {
+			return c, errors.New("invalid rate card")
+		}
 		if seen[b.Name] || b.Limit < 0 || b.Queue < 0 || b.Weight < 0 {
 			return c, errors.New("duplicate backend or invalid limits")
 		}

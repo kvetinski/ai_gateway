@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -101,5 +102,32 @@ func TestMCP(t *testing.T) {
 		if token == "" && w.Code != 401 || token != "" && (w.Code != 200 || !strings.Contains(w.Body.String(), "search_runbooks")) {
 			t.Fatal(w.Code, w.Body.String())
 		}
+	}
+}
+func TestAttemptBudgetAndLocalBoundary(t *testing.T) {
+	var local, remote atomic.Int32
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { local.Add(1); w.WriteHeader(503) }))
+	defer down.Close()
+	hosted := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { remote.Add(1); w.WriteHeader(503) }))
+	defer hosted.Close()
+	keys, _ := auth.New(t.Context(), nil, "key", 10)
+	h := api.New(config.Config{AIURL: processor(t), Deadline: 2 * time.Second, Providers: []config.Backend{{Name: "one", Local: true, URL: down.URL}, {Name: "two", URL: hosted.URL}, {Name: "three", URL: hosted.URL}}}, nil, keys)
+	if w := send(h, "key", strings.Replace(chat, "balanced", "local", 1)); w.Code != 502 || local.Load() != 2 || remote.Load() != 0 {
+		t.Fatal("local boundary or retry budget violated")
+	}
+	if w := send(h, "key", strings.Replace(chat, "balanced", "reliable", 1)); w.Code != 502 || local.Load() != 3 || remote.Load() != 1 {
+		t.Fatal("retry budget violated")
+	}
+}
+func TestInvalidFirstEvent(t *testing.T) {
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("data: invalid\n\n")) }))
+	defer primary.Close()
+	backup := httptest.NewServer(mock.New())
+	defer backup.Close()
+	keys, _ := auth.New(t.Context(), nil, "key", 10)
+	h := api.New(config.Config{AIURL: processor(t), Deadline: 2 * time.Second, Providers: []config.Backend{{Name: "a", URL: primary.URL}, {Name: "b", URL: backup.URL + "/v1", Model: "backup"}}}, nil, keys)
+	w := send(h, "key", strings.Replace(stream, "balanced", "reliable", 1))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "backup") || strings.Contains(w.Body.String(), "invalid") {
+		t.Fatal(w.Body.String())
 	}
 }

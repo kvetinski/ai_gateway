@@ -16,6 +16,7 @@ key = os.getenv("GATEWAY_KEYS", "demo-key").split(",")[0]
 root = pathlib.Path("reports")
 root.mkdir(exist_ok=True)
 start = time.monotonic()
+start_us = time.time_ns() // 1000
 record = (root / "walkthrough.cast").open("w") if args.record else None
 if record:
     print(json.dumps({"version": 2, "width": 100, "height": 28,
@@ -70,6 +71,8 @@ def trace():
     traces = request("/api/traces?service=gateway&lookback=5m&limit=300&minDuration=190ms", port=16686)
     for t in traces["data"]:
         spans = sorted(t["spans"], key=lambda s: s["startTime"])
+        if not spans or spans[0]["startTime"] < start_us:
+            continue
         rows = []
         for span in spans:
             tags = {p["key"]: p["value"] for p in span["tags"]}
@@ -105,7 +108,8 @@ duration = "130s" if record else "52s"
 log = (root / "outage-k6.txt").open("w")
 process = subprocess.Popen(["docker", "compose", "run", "--rm", "-T", "--no-deps", "k6", "run",
                             "--quiet", "-e", "VUS=4", "-e", "DURATION=" + duration, "-e", "PAUSE=0.15",
-                            "-e", "MODEL=reliable", "-e", "API_KEY=" + key, "/scripts/chat.js"],
+                            "-e", "MODEL=reliable", "/scripts/chat.js"],
+                           env={**os.environ, "K6_GATEWAY_KEY": key},
                            stdout=log, stderr=subprocess.STDOUT)
 try:
     time.sleep(12 if record else 5)

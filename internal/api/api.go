@@ -37,6 +37,15 @@ type Server struct {
 
 func New(c config.Config, db *sql.DB, keys auth.Keys) http.Handler {
 	s := &Server{config: c, routes: router.New(c.Providers), db: db, upstream: provider.OpenAI{Client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
+	// Initialize counters before the first scrape so the first failure is visible.
+	for _, b := range c.Providers {
+		telemetry.Circuit.WithLabelValues(b.Name)
+		telemetry.Retries.WithLabelValues(b.Name)
+		telemetry.Failovers.WithLabelValues(b.Name)
+		for _, status := range []string{"200", "429", "503"} {
+			telemetry.Upstream.WithLabelValues(b.Name, status)
+		}
+	}
 	r := chi.NewRouter()
 	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
 	r.Get("/healthz", ok)

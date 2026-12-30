@@ -61,6 +61,8 @@ def redact(batch: Batch):
             cursor = match.end
         output.append("".join(pieces) + text[cursor:])
     return {"texts": output, "counts": counts}
+
+
 @app.post("/chunk")
 def chunk(batch: Batch):
     groups = []
