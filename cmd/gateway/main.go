@@ -38,6 +38,15 @@ func run() error {
 	initCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	db, err := storage.Open(initCtx, os.Getenv("DATABASE_URL"))
+	for err != nil && initCtx.Err() == nil {
+		slog.Warn("waiting for database")
+		select {
+		case <-initCtx.Done():
+			return initCtx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		db, err = storage.Open(initCtx, os.Getenv("DATABASE_URL"))
+	}
 	if err != nil {
 		return err
 	}

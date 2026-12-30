@@ -56,6 +56,9 @@ func Load() (Config, error) {
 	}
 	enabled := c.Providers[:0]
 	for _, b := range c.Providers {
+		if b.Name == "ollama" && os.Getenv("DISABLE_OLLAMA") == "true" {
+			continue
+		}
 		if b.KeyEnv != "" && os.Getenv(b.KeyEnv) == "" {
 			continue
 		}

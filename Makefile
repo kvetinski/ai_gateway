@@ -3,7 +3,8 @@ bootstrap:
 	go mod download
 	docker compose version
 up:
-	docker compose up -d --build
+	docker compose build gateway ai
+	docker compose up -d --no-build
 down:
 	docker compose down
 test:
@@ -28,3 +29,13 @@ eval:
 	@mkdir -p reports
 	@rc=0; docker compose exec -T gateway /evaluate $(EVAL_FLAGS) > reports/$(REPORT).json || rc=$$?; \
 	python3 evals/report.py < reports/$(REPORT).json > reports/$(REPORT).md || exit 1; cat reports/$(REPORT).md; exit $$rc
+KUBEFILE := $(CURDIR)/reports/kubeconfig
+KIND_IMAGE ?= kindest/node@sha256:51a1434a5397193442f0be2a297b488b6c919ce8a3931be0ce822606ea5ca245
+.PHONY: kind-up images
+images:
+	docker compose build gateway ai
+	docker pull pgvector/pgvector:pg16
+kind-up:
+	mkdir -p reports
+	kind create cluster --name ai-gateway --image $(KIND_IMAGE) --kubeconfig $(KUBEFILE) --wait 2m
+	KUBECONFIG=$(KUBEFILE) kind load docker-image --name ai-gateway pgvector/pgvector:pg16 aig-ai:dev aig-gateway:dev

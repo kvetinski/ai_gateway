@@ -1,0 +1,7 @@
+replicas: 2
+gatewayImage: aig-gateway:dev
+aiImage: aig-ai:dev
+dbImage: pgvector/pgvector:pg16
+secretName: gateway-credentials
+ollamaURL: ""
+telemetryEndpoint: http://collector:4317
