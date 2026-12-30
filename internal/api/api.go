@@ -8,8 +8,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"github.com/go-chi/chi/v5"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"net/http"
 )
+
+var requests = promauto.NewCounter(prometheus.CounterOpts{Name: "gateway_requests_total", Help: "Authenticated chat requests."})
 
 type Server struct {
 	config   config.Config
@@ -22,6 +27,7 @@ func New(c config.Config, db *sql.DB, keys auth.Keys) http.Handler {
 	r := chi.NewRouter()
 	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
 	r.Get("/healthz", ok)
+	r.Handle("/metrics", promhttp.Handler())
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if db != nil && db.PingContext(r.Context()) != nil {
 			fail(w, 503, "database unavailable")
@@ -65,6 +71,7 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]any{"object": "list", "data": models})
 }
 func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
+	requests.Inc()
 	q, err := provider.Decode(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
 		fail(w, 400, "invalid or unsupported chat request")

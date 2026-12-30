@@ -11,3 +11,6 @@ test:
 .PHONY: models
 models:
 	docker compose exec -T ollama ollama pull qwen2.5:1.5b
+.PHONY: integration
+integration:
+	go test -count=1 ./tests/integration/...

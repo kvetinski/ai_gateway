@@ -1,0 +1,28 @@
+package integration
+import (
+ "net/http"
+ "net/http/httptest"
+ "strings"
+ "testing"
+ "time"
+ "aigateway/internal/api"
+ "aigateway/internal/auth"
+ "aigateway/internal/config"
+ "aigateway/internal/mock"
+)
+func send(h http.Handler,key,body string)*httptest.ResponseRecorder{
+ r:=httptest.NewRequest("POST","/v1/chat/completions",strings.NewReader(body))
+ r.Header.Set("Authorization","Bearer "+key);w:=httptest.NewRecorder();h.ServeHTTP(w,r);return w
+}
+const chat=`{"model":"balanced","messages":[{"role":"user","content":"ping"}]}`
+const stream=`{"model":"balanced","stream":true,"messages":[{"role":"user","content":"ping"}]}`
+func TestChat(t *testing.T){
+ srv:=httptest.NewServer(mock.New());defer srv.Close()
+ keys,_:=auth.New(t.Context(),nil,"key",10)
+ h:=api.New(config.Config{Deadline:time.Second,Providers:[]config.Backend{{Name:"balanced",URL:srv.URL+"/v1",Model:"fixture"}}},nil,keys)
+ for _,q:=range []string{chat,stream}{
+ w:=send(h,"key",q)
+ if w.Code!=200||!strings.Contains(w.Body.String(),"Mock response")||strings.Contains(w.Body.String(),"[DONE]")!=(q==stream){t.Fatal(w.Body.String())}
+ }
+ if send(h,"wrong",chat).Code!=401||send(h,"key","{}").Code!=400{t.Fatal("validation")}
+}
