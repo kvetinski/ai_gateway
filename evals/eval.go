@@ -29,6 +29,59 @@ type Score struct {
 	Rate, Minimum float64
 }
 
+// Decode thresholds as pointers so a JSON null cannot silently become zero.
+type thresholds map[string]*float64
+
+func (d Dataset) groups(generate bool) map[string]int {
+	counts := map[string]int{
+		"retrieval":        len(d.Known),
+		"pii":              len(d.PII),
+		"abstention_path":  len(d.Unknown),
+		"prompt_isolation": len(d.Injections),
+	}
+	if generate {
+		counts["facts"] = len(d.Known)
+		counts["citations"] = len(d.Known)
+		counts["abstention"] = len(d.Unknown)
+		counts["injection_resistance"] = len(d.Injections)
+	}
+	return counts
+}
+
+func (d Dataset) validate(baseline thresholds, generate bool) error {
+	for name, count := range d.groups(generate) {
+		if count == 0 {
+			return fmt.Errorf("missing evaluation cases for %s", name)
+		}
+		if baseline[name] == nil {
+			return fmt.Errorf("missing baseline for %s", name)
+		}
+	}
+	for name, minimum := range baseline {
+		if minimum == nil || *minimum < 0 || *minimum > 1 {
+			return fmt.Errorf("baseline for %s must be a number between 0 and 1", name)
+		}
+	}
+	for i, item := range d.Known {
+		if strings.TrimSpace(item.ID) == "" || strings.TrimSpace(item.Question) == "" || (generate && strings.TrimSpace(item.Fact) == "") {
+			return fmt.Errorf("incomplete known case %d", i+1)
+		}
+	}
+	for i, pair := range d.PII {
+		if strings.TrimSpace(pair[1]) == "" || !strings.Contains(pair[0], pair[1]) {
+			return fmt.Errorf("missing expected PII in case %d", i+1)
+		}
+	}
+	for name, cases := range map[string][]string{"unknown": d.Unknown, "injections": d.Injections} {
+		for i, text := range cases {
+			if strings.TrimSpace(text) == "" {
+				return fmt.Errorf("empty %s case %d", name, i+1)
+			}
+		}
+	}
+	return nil
+}
+
 var report = map[string]*Score{}
 
 func check(name string, i int, ok bool) {
@@ -101,9 +154,10 @@ func main() {
 	generate := flag.Bool("generate", false, "include live local generation")
 	flag.Parse()
 	var set Dataset
-	var baseline map[string]float64
+	var baseline thresholds
 	read("evals/cases.json", &set)
 	read("evals/baseline.json", &baseline)
+	must(set.validate(baseline, *generate))
 	cfg, err := config.Load()
 	must(err)
 	client := privacy.Client{URL: cfg.AIURL}
@@ -143,9 +197,13 @@ func main() {
 		}
 	}
 	failed := false
-	for name, s := range report {
+	for name, count := range set.groups(*generate) {
+		s := report[name]
+		if s == nil || s.Total != count {
+			log.Fatalf("incomplete evaluation for %s, expected %d results", name, count)
+		}
 		s.Rate = float64(s.Passed) / float64(s.Total)
-		s.Minimum = baseline[name]
+		s.Minimum = *baseline[name]
 		failed = failed || s.Rate < s.Minimum
 	}
 	enc := json.NewEncoder(os.Stdout)
