@@ -1,9 +1,11 @@
 package api
 
 import (
+	"aigateway/internal/auth"
 	"aigateway/internal/config"
 	"aigateway/internal/provider"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"github.com/go-chi/chi/v5"
 	"net/http"
@@ -11,17 +13,36 @@ import (
 
 type Server struct {
 	config   config.Config
+	db       *sql.DB
 	upstream provider.Provider
 }
 
-func New(c config.Config) http.Handler {
-	s := &Server{config: c, upstream: provider.OpenAI{Client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
+func New(c config.Config, db *sql.DB, keys auth.Keys) http.Handler {
+	s := &Server{config: c, db: db, upstream: provider.OpenAI{Client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
 	r := chi.NewRouter()
 	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
 	r.Get("/healthz", ok)
-	r.Get("/readyz", ok)
-	r.Get("/v1/models", s.models)
-	r.Post("/v1/chat/completions", s.chat)
+	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		if db != nil && db.PingContext(r.Context()) != nil {
+			fail(w, 503, "database unavailable")
+			return
+		}
+		ok(w, r)
+	})
+	r.Group(func(r chi.Router) {
+		r.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ctx, status := keys.Check(r.Context(), r.Header.Get("Authorization"))
+				if status != 200 {
+					fail(w, status, http.StatusText(status))
+					return
+				}
+				next.ServeHTTP(w, r.WithContext(ctx))
+			})
+		})
+		r.Get("/v1/models", s.models)
+		r.Post("/v1/chat/completions", s.chat)
+	})
 	return r
 }
 func reply(w http.ResponseWriter, code int, body any) {

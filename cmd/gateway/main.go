@@ -2,7 +2,9 @@ package main
 
 import (
 	"aigateway/internal/api"
+	"aigateway/internal/auth"
 	"aigateway/internal/config"
+	"aigateway/internal/storage"
 	"context"
 	"errors"
 	"log/slog"
@@ -27,7 +29,18 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	srv := &http.Server{Addr: c.Listen, Handler: api.New(c), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 90 * time.Second, WriteTimeout: c.Deadline + 5*time.Second}
+	initCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	db, err := storage.Open(initCtx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	keys, err := auth.New(initCtx, db, os.Getenv("GATEWAY_KEYS"), c.RPM)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Addr: c.Listen, Handler: api.New(c, db, keys), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 90 * time.Second, WriteTimeout: c.Deadline + 5*time.Second}
 	done := make(chan error, 1)
 	go func() { slog.Info("listening", "address", c.Listen); done <- srv.ListenAndServe() }()
 	select {

@@ -15,13 +15,14 @@ type Backend struct {
 	Local  bool
 }
 type Config struct {
+	RPM       int
 	Providers []Backend
 	Listen    string
 	Deadline  time.Duration
 }
 
 func Load() (Config, error) {
-	c := Config{Listen: ":8080", Deadline: 60 * time.Second}
+	c := Config{RPM: 6000, Listen: ":8080", Deadline: 60 * time.Second}
 	path := os.Getenv("GATEWAY_CONFIG")
 	if path == "" {
 		path = "configs/gateway.yaml"
