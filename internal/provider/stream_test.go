@@ -17,7 +17,7 @@ func TestStreaming(t *testing.T) {
 		sent, partial bool
 	}{{"data: {}\n", false, false}, {"data: [DONE]\n", false, false}, {delta, true, true}, {delta + "data: [DONE]\n\n", true, false}} {
 		w := httptest.NewRecorder()
-		res := relayStream(w, strings.NewReader(tc.body), false)
+		res := relayStream(w, strings.NewReader(tc.body), false, time.Now())
 		if res.Committed != tc.sent || res.Incomplete != tc.partial || w.Body.String() != map[bool]string{true: tc.body}[tc.sent] {
 			t.Errorf("%+v %s", res, w.Body.String())
 		}
@@ -48,7 +48,7 @@ func TestCancelUpstream(t *testing.T) {
 }
 func TestStreamUsage(t *testing.T) {
 	w := httptest.NewRecorder()
-	r := relayStream(w, strings.NewReader("data: {\"choices\":[{}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":7}}\n\ndata: [DONE]\n\n"), false)
+	r := relayStream(w, strings.NewReader("data: {\"choices\":[{}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":7}}\n\ndata: [DONE]\n\n"), false, time.Now())
 	if r.Incomplete || r.Usage == nil || r.Usage.Output != 7 || strings.Contains(w.Body.String(), "usage") {
 		t.Fatal(r)
 	}

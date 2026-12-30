@@ -2,6 +2,7 @@ package provider
 
 import (
 	"aigateway/internal/config"
+	"aigateway/internal/telemetry"
 	"bufio"
 	"bytes"
 	"context"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"time"
 )
 
 type Message struct {
@@ -96,13 +98,13 @@ type Result struct {
 	Incomplete bool
 }
 
-func Relay(w http.ResponseWriter, resp *http.Response, q Chat) Result {
+func Relay(w http.ResponseWriter, resp *http.Response, q Chat, start time.Time) Result {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return Result{Status: resp.StatusCode}
 	}
 	if q.Stream {
-		return relayStream(w, resp.Body, q.StreamOptions != nil && q.StreamOptions.IncludeUsage)
+		return relayStream(w, resp.Body, q.StreamOptions != nil && q.StreamOptions.IncludeUsage, start)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	var out struct {
@@ -118,7 +120,8 @@ func Relay(w http.ResponseWriter, resp *http.Response, q Chat) Result {
 }
 
 // A failure before the first validated event leaves the response untouched for failover.
-func relayStream(w http.ResponseWriter, body io.Reader, includeUsage bool) Result {
+func relayStream(w http.ResponseWriter, body io.Reader, includeUsage bool, start time.Time) Result {
+	observed := false
 	scan := bufio.NewScanner(body)
 	scan.Buffer(make([]byte, 4096), 1<<20)
 	result := Result{Status: 502}
@@ -156,9 +159,17 @@ func relayStream(w http.ResponseWriter, body io.Reader, includeUsage bool) Resul
 			}
 		}
 		if !result.Committed {
+
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
 			result = Result{Status: 200, Committed: true, Incomplete: true}
+		}
+		if !observed && len(event.Choices) > 0 {
+			var first struct{ Delta struct{ Content string } }
+			if json.Unmarshal(event.Choices[0], &first) == nil && first.Delta.Content != "" {
+				telemetry.Observe("first_token", start)
+				observed = true
+			}
 		}
 		if _, err := fmt.Fprintf(w, "data: %s\n\n", raw); err != nil {
 			break

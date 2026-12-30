@@ -5,6 +5,7 @@ import (
 	"aigateway/internal/auth"
 	"aigateway/internal/config"
 	"aigateway/internal/storage"
+	"aigateway/internal/telemetry"
 	"context"
 	"errors"
 	"log/slog"
@@ -29,6 +30,11 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	shutdown, err := telemetry.Init(ctx)
+	if err != nil {
+		return err
+	}
+	defer shutdown()
 	initCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	db, err := storage.Open(initCtx, os.Getenv("DATABASE_URL"))

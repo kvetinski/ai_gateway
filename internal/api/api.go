@@ -7,6 +7,7 @@ import (
 	"aigateway/internal/provider"
 	"aigateway/internal/resilience"
 	"aigateway/internal/router"
+	"aigateway/internal/telemetry"
 	"aigateway/internal/usage"
 	"context"
 	"database/sql"
@@ -15,6 +16,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -46,7 +50,12 @@ func New(c config.Config, db *sql.DB, keys auth.Keys) http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				ctx, status := keys.Check(r.Context(), r.Header.Get("Authorization"))
+				ctx, span := telemetry.Tracer.Start(r.Context(), r.Method+" "+chi.RouteContext(r.Context()).RoutePattern())
+				defer span.End()
+				ctx, authSpan := telemetry.Tracer.Start(ctx, "authenticate")
+				ctx, status := keys.Check(ctx, r.Header.Get("Authorization"))
+				authSpan.End()
+				ctx = trace.ContextWithSpan(ctx, span)
 				if status != 200 {
 					fail(w, status, http.StatusText(status))
 					return
@@ -88,6 +97,8 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	requests.Inc()
+	telemetry.Active.Inc()
+	defer telemetry.Active.Dec()
 	q, err := provider.Decode(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
 		fail(w, 400, "invalid or unsupported chat request")
@@ -102,11 +113,14 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	record := usage.Record{Key: auth.ID(ctx), Alias: q.Model, Status: 503, Start: time.Now()}
 	defer func() {
+		telemetry.Latency.WithLabelValues(telemetry.Status(record.Status)).Observe(time.Since(record.Start).Seconds())
 		if s.db == nil {
 			return
 		}
 		save, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer stop()
+		save, span := telemetry.Tracer.Start(save, "usage.record")
+		defer span.End()
 		if err := record.Save(save, s.db); err != nil {
 			slog.Error("usage persistence failed", "error", err)
 		}
@@ -139,12 +153,41 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start := time.Now()
-		result := s.attempt(ctx, w, target, q)
+		name := target.Backend.Name
+		attemptCtx, span := telemetry.Tracer.Start(ctx, "provider.attempt")
+		result := s.attempt(attemptCtx, w, target, q)
+		span.SetAttributes(attribute.String("provider", name), attribute.Int("status", result.Status), attribute.Bool("incomplete", result.Incomplete))
+		if result.Status != 200 || result.Incomplete {
+			span.SetStatus(codes.Error, "upstream failed")
+		}
+		span.End()
 		record.Attempts = append(record.Attempts, usage.Attempt{Backend: target.Backend, Result: result, Duration: time.Since(start)})
+		a := record.Attempts[attempts]
+		telemetry.Upstream.WithLabelValues(name, telemetry.Status(result.Status)).Observe(a.Duration.Seconds())
+		if attempts > 0 {
+			telemetry.Retries.WithLabelValues(name).Inc()
+			if record.Attempts[0].Backend.Name != name {
+				telemetry.Failovers.WithLabelValues(name).Inc()
+			}
+		}
+		if u := result.Usage; u != nil {
+			telemetry.Tokens.WithLabelValues(name, "input").Add(float64(u.Input))
+			telemetry.Tokens.WithLabelValues(name, "output").Add(float64(u.Output))
+		} else {
+			telemetry.Unknown.WithLabelValues(name).Inc()
+		}
+		if usd := a.Cost(); usd != nil {
+			telemetry.Cost.WithLabelValues(name).Add(*usd)
+		}
 		attempts++
 		target.Release()
 		transient := resilience.Transient(result.Status) || result.Incomplete
 		target.Circuit.Finish(gen, transient && ctx.Err() == nil, time.Now())
+		open := 0.
+		if target.Circuit.Open() {
+			open = 1
+		}
+		telemetry.Circuit.WithLabelValues(name).Set(open)
 		if result.Committed || ctx.Err() != nil {
 			if result.Committed {
 				record.Status = 200
@@ -182,9 +225,10 @@ func (s *Server) attempt(ctx context.Context, w http.ResponseWriter, target *rou
 		ctx, cancel = context.WithTimeout(ctx, s.config.Timeout)
 		defer cancel()
 	}
+	start := time.Now()
 	resp, err := s.upstream.Complete(ctx, target.Backend, q)
 	if err != nil {
 		return provider.Result{Status: 502}
 	}
-	return provider.Relay(w, resp, q)
+	return provider.Relay(w, resp, q, start)
 }

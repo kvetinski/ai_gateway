@@ -14,3 +14,6 @@ models:
 .PHONY: integration
 integration:
 	go test -count=1 ./tests/integration/...
+.PHONY: load-test
+load-test:
+	docker compose run --rm -T k6 run /scripts/chat.js

@@ -2,6 +2,7 @@ services:
   gateway:
     build: .
     environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
       DATABASE_URL: postgres://gateway:demo@db/gateway?sslmode=disable
       GATEWAY_KEYS: ${GATEWAY_KEYS:-demo-key}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -21,6 +22,9 @@ services:
     ports: ["127.0.0.1:18082:8081"]
   ai:
     build: ./services/ai-processing
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
+      OTEL_SERVICE_NAME: ai-processing
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
       interval: 5s
@@ -35,6 +39,30 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  k6:
+    image: grafana/k6:1.1.0
+    profiles: [load]
+    volumes: ["./tests/load:/scripts:ro"]
+  collector:
+    image: otel/opentelemetry-collector:0.104.0
+    command: ["--config=/etc/collector.yaml"]
+    volumes: ["./observability/collector.yaml:/etc/collector.yaml:ro"]
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    ports: ["127.0.0.1:16686:16686"]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes: ["./observability:/etc/prometheus:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./observability/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/dashboards:/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
   ollama:
     image: ollama/ollama:0.11.4
     volumes: ["models:/root/.ollama"]
