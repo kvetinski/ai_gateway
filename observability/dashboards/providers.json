@@ -2,7 +2,7 @@
   "uid": "aig-providers",
   "title": "Provider health",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "time": {
     "from": "now-5m",
@@ -25,21 +25,25 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2
+          }
         }
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by(provider,status)(rate(gateway_upstream_seconds_count[30s]))",
-          "legendFormat": "__auto"
+          "expr": "sum by(provider,status)(rate(gateway_upstream_seconds_count[20s]))",
+          "legendFormat": "{{provider}} {{status}}",
+          "interval": "5s"
         }
       ]
     },
     {
       "id": 2,
       "type": "timeseries",
-      "title": "Circuit open",
+      "title": "Circuit state · 1 open, 0 closed",
       "gridPos": {
         "x": 12,
         "y": 0,
@@ -52,14 +56,20 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 12
+          }
         }
       },
       "targets": [
         {
           "refId": "A",
           "expr": "max by(provider)(gateway_circuit_open)",
-          "legendFormat": "__auto"
+          "legendFormat": "{{provider}}",
+          "interval": "5s"
         }
       ]
     },
@@ -70,8 +80,8 @@
       "gridPos": {
         "x": 0,
         "y": 9,
-        "w": 12,
-        "h": 9
+        "w": 8,
+        "h": 8
       },
       "datasource": {
         "type": "prometheus",
@@ -86,7 +96,8 @@
         {
           "refId": "A",
           "expr": "sum by(provider)(increase(gateway_retries_total[1m]))",
-          "legendFormat": "__auto"
+          "legendFormat": "{{provider}}",
+          "interval": "5s"
         }
       ]
     },
@@ -95,10 +106,10 @@
       "type": "timeseries",
       "title": "Failovers per minute",
       "gridPos": {
-        "x": 12,
+        "x": 8,
         "y": 9,
-        "w": 12,
-        "h": 9
+        "w": 8,
+        "h": 8
       },
       "datasource": {
         "type": "prometheus",
@@ -113,7 +124,8 @@
         {
           "refId": "A",
           "expr": "sum by(provider)(increase(gateway_failovers_total[1m]))",
-          "legendFormat": "__auto"
+          "legendFormat": "{{provider}}",
+          "interval": "5s"
         }
       ]
     },
@@ -122,10 +134,10 @@
       "type": "timeseries",
       "title": "Upstream p95",
       "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 12,
-        "h": 9
+        "x": 16,
+        "y": 9,
+        "w": 8,
+        "h": 8
       },
       "datasource": {
         "type": "prometheus",
@@ -140,7 +152,8 @@
         {
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by(provider,le)(rate(gateway_upstream_seconds_bucket[30s])))",
-          "legendFormat": "__auto"
+          "legendFormat": "{{provider}}",
+          "interval": "5s"
         }
       ]
     }

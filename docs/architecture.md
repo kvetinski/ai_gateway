@@ -41,7 +41,7 @@ sequenceDiagram
     participant A as Primary
     participant B as Backup
     participant DB as PostgreSQL
-    C->>G: POST chat with reliable alias
+    C->>G: POST chat with mock-reliable alias
     G->>G: Authenticate and apply rate limit
     G->>P: Redact message batch
     P-->>G: Sanitized messages

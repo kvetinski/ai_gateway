@@ -30,4 +30,14 @@ Use `make demo-failover` to evaluate behavior under a temporary primary outage. 
 
 ## Recorded outage
 
-The [walkthrough](demo/walkthrough.mp4) used four paced k6 clients over 130 seconds, with a temporary 503 on mock A. It recorded 3,223 completed requests, 0 failures and 14.08 ms p95 across the entire run. This is a recovery exercise at lower load than the throughput sweep. The [Jaeger trace](demo/recorded-trace.json) shows a 270.74 ms client request including retry backoff. Direct provider calls took 0.24 ms and 0.43 ms in that trace.
+The [walkthrough](demo/walkthrough.mp4) used four paced k6 clients over 130 seconds. Mock A returned HTTP 503 for 21.6 seconds. The [phase report](demo/outage.json) separates requests served during the fault from requests served while the gateway waited to probe the primary.
+
+| Phase | Chats completed | Success | p95 |
+|---|---:|---:|---:|
+| Before injection | 708 / 708 | 100% | 11.50 ms |
+| Fault active | 537 / 537 | 100% | 11.41 ms |
+| Transition and cooldown | 230 / 230 | 100% | 12.38 ms |
+| After confirmed recovery | 1,768 / 1,768 | 100% | 17.52 ms |
+| **Whole run** | **3,243 / 3,243** | **100%** | **14.16 ms** |
+
+The [provider dashboard](demo/providers.png) shows the 30-second circuit opening and return to primary traffic. The [Jaeger trace](demo/recorded-trace.json) shows a 276.31 ms request including retry backoff. The two upstream attempts took 0.24 ms and 0.45 ms. The outage p95 reflects mostly direct fallback traffic. The few requests that needed a retry took longer.

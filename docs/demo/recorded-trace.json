@@ -1,11 +1,11 @@
 {
-  "trace": "baddcdc436eec2fd44e1b51043971b6f",
+  "trace": "bb958edd57674dda3deba0d1b857ceef",
   "spans": [
     [
       "POST /v1/chat/completions",
       null,
       null,
-      270.74
+      276.31
     ],
     [
       "authenticate",
@@ -17,13 +17,13 @@
       "ai/redact",
       null,
       null,
-      5.03
+      5.66
     ],
     [
       "POST /redact",
       null,
       null,
-      4.58
+      4.97
     ],
     [
       "POST /redact http receive",
@@ -35,7 +35,7 @@
       "POST /redact http send",
       null,
       null,
-      0.04
+      0.03
     ],
     [
       "POST /redact http send",
@@ -53,13 +53,13 @@
       "provider.attempt",
       "mock-b",
       200,
-      0.43
+      0.45
     ],
     [
       "usage.record",
       null,
       null,
-      2.55
+      0.94
     ]
   ]
 }

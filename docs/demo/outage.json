@@ -1,0 +1,40 @@
+{
+  "timestamps_ms": {
+    "inject": 1798645894783,
+    "active": 1798645894784,
+    "clear": 1798645916390,
+    "recovered": 1798645925693
+  },
+  "phases": {
+    "before": {
+      "total": 708,
+      "passed": 708,
+      "rate": 1.0,
+      "p95_ms": 11.5
+    },
+    "during": {
+      "total": 537,
+      "passed": 537,
+      "rate": 1.0,
+      "p95_ms": 11.41
+    },
+    "recovered": {
+      "total": 1768,
+      "passed": 1768,
+      "rate": 1.0,
+      "p95_ms": 17.52
+    },
+    "transition": {
+      "total": 230,
+      "passed": 230,
+      "rate": 1.0,
+      "p95_ms": 12.38
+    }
+  },
+  "overall": {
+    "total": 3243,
+    "passed": 3243,
+    "rate": 1.0,
+    "p95_ms": 14.16
+  }
+}

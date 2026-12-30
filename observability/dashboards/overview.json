@@ -2,7 +2,7 @@
   "uid": "aig-overview",
   "title": "Gateway overview",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "time": {
     "from": "now-5m",
@@ -32,7 +32,8 @@
         {
           "refId": "A",
           "expr": "sum(rate(gateway_requests_total[30s]))",
-          "legendFormat": "__auto"
+          "legendFormat": "Received chats",
+          "interval": "5s"
         }
       ]
     },
@@ -59,14 +60,15 @@
         {
           "refId": "A",
           "expr": "sum(gateway_active)",
-          "legendFormat": "__auto"
+          "legendFormat": "Active chats",
+          "interval": "5s"
         }
       ]
     },
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Success rate",
+      "title": "Success rate of completed chats",
       "gridPos": {
         "x": 0,
         "y": 9,
@@ -79,14 +81,17 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
         }
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(gateway_request_seconds_count{status=\"200\"}[30s])) / sum(rate(gateway_requests_total[30s]))",
-          "legendFormat": "__auto"
+          "expr": "(sum(rate(gateway_request_seconds_count{status=\"200\"}[30s])) or vector(0)) / sum(rate(gateway_request_seconds_count[30s]))",
+          "legendFormat": "Successful completions",
+          "interval": "5s"
         }
       ]
     },

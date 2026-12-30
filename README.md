@@ -4,7 +4,9 @@ A Go gateway for OpenAI-compatible text chat, with local inference, per-provider
 
 **[Watch the three-minute demo](docs/demo/walkthrough.mp4)** · [Benchmark results](docs/benchmarks.md) · [Quality report](docs/demo/evaluation.md) · [Architecture decisions](docs/architecture.md)
 
-During the recorded run, the primary mock returned HTTP 503. The secondary provider served requests while the primary circuit was open. All 3,223 k6 requests across the run completed, including streaming responses. The [two-attempt trace](docs/demo/recorded-trace.json) shows how one client request recovered.
+The primary mock returned HTTP 503 for 21.6 seconds. **All 537 k6 chats that ran entirely during the fault completed**, including streaming responses. The [two-attempt trace](docs/demo/recorded-trace.json) shows the fallback. The [phase report](docs/demo/outage.json) covers all 3,243 chats in the run.
+
+In the top-left panel, the green line (`mock-a 200`) shows successful primary traffic. The orange line (`mock-b 200`) shows the backup taking over until the circuit closes and primary traffic resumes.
 
 ![Grafana timeline of a mock outage, fallback traffic and recovery](docs/demo/providers.png)
 
