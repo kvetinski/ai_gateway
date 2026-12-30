@@ -1,6 +1,21 @@
 import http from 'k6/http';
 import {check, sleep} from 'k6';
 
+const model = __ENV.MODEL || 'mock-balanced';
+const headers = {Authorization: 'Bearer ' + (__ENV.API_KEY || 'demo-key'), 'Content-Type': 'application/json'};
+const base = 'http://gateway:8080/v1';
+
+if (!['mock-balanced', 'mock-reliable'].includes(model)) {
+  throw new Error('Load tests require a mock-only alias');
+}
+
+export function setup() {
+  const res = http.get(base + '/models', {headers});
+  if (res.status !== 200 || !res.json('data').some(item => item.id === model)) {
+    throw new Error('Mock alias unavailable. Check the gateway key and start the gateway in demo mode.');
+  }
+}
+
 export const options = {
   vus: Number(__ENV.VUS || 10), duration: __ENV.DURATION || '30s',
   thresholds: {checks: ['rate>=0.99']},
@@ -9,12 +24,10 @@ export const options = {
 export default function () {
   const stream = __ITER % 2 === 0;
   const body = JSON.stringify({
-    model: __ENV.MODEL || 'balanced', stream,
+    model, stream,
     messages: [{role: 'user', content: 'Status for ops@example.org'}],
   });
-  const res = http.post('http://gateway:8080/v1/chat/completions', body, {
-    headers: {Authorization: 'Bearer ' + (__ENV.API_KEY || 'demo-key'), 'Content-Type': 'application/json'},
-  });
+  const res = http.post(base + '/chat/completions', body, {headers});
   check(res, {complete: r => r.status === 200 && r.body.includes(stream ? '[DONE]' : 'Mock response')});
   if (__ENV.PAUSE) sleep(Number(__ENV.PAUSE));
 }

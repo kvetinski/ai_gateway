@@ -46,6 +46,7 @@ print(reply.choices[0].message.content)
 |---|---|
 | `balanced` | Smooth weighted round robin, 70% mock A and 30% mock B |
 | `reliable` | Prefer A and fail over to B |
+| `mock-balanced` and `mock-reliable` | Same routing policies restricted to mocks. Unavailable in real mode |
 | `local` | Ollama only |
 | `runbook-assistant` | Search sanitized runbooks and send the question and evidence to local inference |
 
@@ -53,7 +54,7 @@ print(reply.choices[0].message.content)
 
 Set `GATEWAY_MODE=real` to remove the synthetic pool. With no hosted key, both routed aliases use Ollama. With `OPENAI_API_KEY` set, `balanced` distributes requests across Ollama and the hosted provider, and `reliable` prefers Ollama. This can transmit redacted text to the external endpoint and incur charges. The two local aliases stay local.
 
-Keep the default demo mode for benchmarks, regression tests, and fault injection. Change `GATEWAY_KEYS` to a comma-separated set of client tokens to replace the demo key. Compose reads these settings from the environment or an ignored `.env`. Also export custom keys in the shell running host-side tests. Recreate the gateway after changing settings.
+The load, smoke and outage tests check for the mock aliases before sending chat requests. Each synthetic request uses a mock-only alias, so changing the running gateway to real mode stops the test traffic from reaching real providers. Change `GATEWAY_KEYS` to a comma-separated set of client tokens to replace the demo key. Compose reads these settings from the environment or an ignored `.env`. Also export custom keys in the shell running host-side tests. Recreate the gateway after changing settings.
 
 Edit [the provider configuration](configs/gateway.yaml) to set endpoint URLs, physical model names, per-provider limits, priorities, weights and pricing. Rebuild after editing. The sample USD rates illustrate the calculation. Replace them and update the price version before interpreting estimates. Local compute and synthetic responses are reported separately.
 

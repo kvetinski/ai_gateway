@@ -18,7 +18,7 @@ integration:
 	go test -count=1 ./tests/integration/...
 .PHONY: load-test
 load-test:
-	docker compose run --rm -T k6 run /scripts/chat.js
+	K6_GATEWAY_KEY="$${GATEWAY_KEYS%%,*}" docker compose run --rm -T k6 run /scripts/chat.js
 .PHONY: ingest
 ingest:
 	docker compose exec -T gateway /ingest

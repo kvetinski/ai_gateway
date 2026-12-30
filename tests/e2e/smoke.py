@@ -29,8 +29,9 @@ else:
     raise RuntimeError("Invalid API key accepted")
 
 models = {m["id"] for m in call("/v1/models")["data"]}
-assert {"balanced", "reliable"} <= models
-body = {"model": "balanced", "messages": [{"role": "user", "content": "Email alice@example.org"}]}
+if not {"mock-balanced", "mock-reliable"} <= models:
+    raise RuntimeError("Smoke tests require a gateway in demo mode")
+body = {"model": "mock-balanced", "messages": [{"role": "user", "content": "Email alice@example.org"}]}
 assert call("/v1/chat/completions", body)["usage"]["total_tokens"] == 12
 body.update(stream=True, stream_options={"include_usage": True})
 stream = call("/v1/chat/completions", body)
@@ -52,7 +53,7 @@ if "--sdk" in sys.argv:
     chat = client.chat.completions.create
     chunks = list(chat(**body))
     assert chunks[-1].usage.total_tokens == 12
-    assert chat(model="balanced", messages=body["messages"]).choices[0].message.content == "Mock response"
+    assert chat(model=body["model"], messages=body["messages"]).choices[0].message.content == "Mock response"
     if "--local" in sys.argv:
         for streaming in [True, False]:
             response = chat(model="local", stream=streaming, max_tokens=20,

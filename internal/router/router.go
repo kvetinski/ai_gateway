@@ -37,7 +37,7 @@ type Router struct {
 
 func New(backends []config.Backend) *Router {
 	r := &Router{pools: map[string][]*Target{}}
-	var real, mocks []*Target
+	var pool, mocks []*Target
 	for _, b := range backends {
 		if b.Limit == 0 {
 			b.Limit = 16
@@ -53,22 +53,24 @@ func New(backends []config.Backend) *Router {
 		if b.Mock {
 			mocks = append(mocks, t)
 		} else {
-			real = append(real, t)
+			pool = append(pool, t)
 		}
 	}
-	// Keep synthetic data-plane traffic separate from billed inference.
+	// Test clients pin these aliases for every request, even across a mode change.
 	if len(mocks) > 0 {
-		real = mocks
+		r.pools["mock-balanced"] = mocks
+		r.pools["mock-reliable"] = mocks
+		pool = mocks
 	}
-	if len(real) > 0 {
-		r.pools["balanced"] = real
-		r.pools["reliable"] = real
+	if len(pool) > 0 {
+		r.pools["balanced"] = pool
+		r.pools["reliable"] = pool
 	}
 	return r
 }
 func (r *Router) Models() []string {
 	var names []string
-	for _, name := range []string{"balanced", "reliable", "local", "runbook-assistant"} {
+	for _, name := range []string{"balanced", "reliable", "local", "runbook-assistant", "mock-balanced", "mock-reliable"} {
 		if len(r.pools[name]) > 0 {
 			names = append(names, name)
 		}
@@ -78,7 +80,7 @@ func (r *Router) Models() []string {
 func (r *Router) Candidates(alias string) []*Target {
 	pool := r.pools[alias]
 	out := append([]*Target(nil), pool...)
-	if alias != "balanced" || len(pool) < 2 {
+	if (alias != "balanced" && alias != "mock-balanced") || len(pool) < 2 {
 		return out
 	}
 	// Smooth weighted round robin distributes even short runs of requests.

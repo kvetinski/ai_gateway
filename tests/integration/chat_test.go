@@ -45,6 +45,46 @@ func TestChat(t *testing.T) {
 		t.Fatal("validation")
 	}
 }
+
+func TestRealGatewayRejectsMockTraffic(t *testing.T) {
+	t.Setenv("GATEWAY_CONFIG", "../../configs/gateway.yaml")
+	t.Setenv("GATEWAY_MODE", "real")
+	t.Setenv("DISABLE_OLLAMA", "false")
+	t.Setenv("OPENAI_API_KEY", "fixture")
+	c, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(400)
+	}))
+	defer up.Close()
+	for i := range c.Providers {
+		c.Providers[i].URL = up.URL
+	}
+	c.AIURL = processor(t)
+	keys, _ := auth.New(t.Context(), nil, "key", 10)
+	h := api.New(c, nil, keys)
+	req := httptest.NewRequest("GET", "/v1/models", nil)
+	req.Header.Set("Authorization", "Bearer key")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "mock-") {
+		t.Fatal("unexpected model list", w.Body.String())
+	}
+	for _, alias := range []string{"mock-balanced", "mock-reliable"} {
+		for _, body := range []string{chat, stream} {
+			if res := send(h, "key", strings.Replace(body, "balanced", alias, 1)); res.Code != 404 {
+				t.Fatal(alias, res.Code)
+			}
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("synthetic requests reached a real provider")
+	}
+}
 func TestFailover(t *testing.T) {
 	for _, tc := range []struct {
 		fault string

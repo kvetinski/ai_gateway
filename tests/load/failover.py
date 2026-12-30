@@ -49,7 +49,7 @@ def request(path, body=None, port=8080):
         return json.loads(raw) if raw and "json" in res.headers.get_content_type() else raw
 
 
-def chat(model="reliable", text="Contact team@example.org"):
+def chat(model="mock-reliable", text="Contact team@example.org"):
     data = request("/v1/chat/completions", {"model": model, "temperature": 0, "max_tokens": 120,
                                           "messages": [{"role": "user", "content": text}]})
     show(f"{model}  ->  HTTP 200  ->  {data['model']}")
@@ -96,9 +96,11 @@ def verify(ok, message):
 show("01    AI Gateway    /    Two local model providers", True)
 show("One client uses a stable model alias. Two deterministic mocks make the outage repeatable.")
 show("GET /v1/models")
-show(", ".join(item["id"] for item in request("/v1/models")["data"]))
+models = [item["id"] for item in request("/v1/models")["data"]]
+show(", ".join(models))
+verify("mock-reliable" in models, "Mock alias unavailable. Start the gateway in demo mode.")
 pause(12)
-show("POST /v1/chat/completions    model = reliable")
+show("POST /v1/chat/completions    model = mock-reliable")
 verify(chat() == "mock-primary", "Expected a healthy primary")
 verify(circuit() == 0, "Primary is cooling down. Wait 30 seconds before repeating.")
 pause(10)
@@ -108,7 +110,7 @@ duration = "130s" if record else "52s"
 log = (root / "outage-k6.txt").open("w")
 process = subprocess.Popen(["docker", "compose", "run", "--rm", "-T", "--no-deps", "k6", "run",
                             "--quiet", "-e", "VUS=4", "-e", "DURATION=" + duration, "-e", "PAUSE=0.15",
-                            "-e", "MODEL=reliable", "/scripts/chat.js"],
+                            "-e", "MODEL=mock-reliable", "/scripts/chat.js"],
                            env={**os.environ, "K6_GATEWAY_KEY": key},
                            stdout=log, stderr=subprocess.STDOUT)
 try:
