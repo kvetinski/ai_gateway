@@ -3,6 +3,7 @@ package api
 import (
 	"aigateway/internal/auth"
 	"aigateway/internal/config"
+	"aigateway/internal/mcp"
 	"aigateway/internal/privacy"
 	"aigateway/internal/provider"
 	"aigateway/internal/resilience"
@@ -63,6 +64,7 @@ func New(c config.Config, db *sql.DB, keys auth.Keys) http.Handler {
 				next.ServeHTTP(w, r.WithContext(ctx))
 			})
 		})
+		r.Handle("/mcp", mcp.Handler(s.index()))
 		r.Get("/v1/models", s.models)
 		r.Get("/v1/usage", func(w http.ResponseWriter, r *http.Request) {
 			data, err := usage.Summary(r.Context(), db, auth.ID(r.Context()))

@@ -88,3 +88,18 @@ func TestPrivacy(t *testing.T) {
 		t.Fatal()
 	}
 }
+func TestMCP(t *testing.T) {
+	keys, _ := auth.New(t.Context(), nil, "key", 10)
+	h := api.New(config.Config{}, nil, keys)
+	for _, token := range []string{"", "Bearer key"} {
+		r := httptest.NewRequest("POST", "http://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+		r.Header.Set("Authorization", token)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if token == "" && w.Code != 401 || token != "" && (w.Code != 200 || !strings.Contains(w.Body.String(), "search_runbooks")) {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+}
