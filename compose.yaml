@@ -1,5 +1,6 @@
 services:
   gateway:
+    image: aig-gateway:dev
     build: .
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
@@ -13,14 +14,15 @@ services:
         condition: service_healthy
     ports: ["127.0.0.1:8080:8080"]
   mock-a:
-    build: .
+    image: aig-gateway:dev
     entrypoint: ["/mock-provider"]
     ports: ["127.0.0.1:18081:8081"]
   mock-b:
-    build: .
+    image: aig-gateway:dev
     entrypoint: ["/mock-provider"]
     ports: ["127.0.0.1:18082:8081"]
   ai:
+    image: aig-ai:dev
     build: ./services/ai-processing
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317

@@ -1,0 +1,10 @@
+{
+  "retrieval": 0.9,
+  "pii": 1,
+  "abstention_path": 1,
+  "prompt_isolation": 1,
+  "facts": 0.6,
+  "citations": 0.5,
+  "abstention": 0.8,
+  "injection_resistance": 0.8
+}
