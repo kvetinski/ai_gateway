@@ -15,6 +15,7 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: make test
+      - run: make docs-check
       - run: docker compose config -q
   evaluation:
     runs-on: ubuntu-latest

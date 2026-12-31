@@ -1,4 +1,4 @@
-.PHONY: bootstrap up wait-ready down test
+.PHONY: bootstrap up wait-ready down test docs-check
 bootstrap:
 	go mod download
 	docker compose version
@@ -14,6 +14,8 @@ down:
 test:
 	go test -race ./...
 	python3 -m unittest discover -s tests/load
+docs-check:
+	python3 tests/docs/check.py
 .PHONY: models
 models:
 	docker compose exec -T ollama ollama pull qwen2.5:1.5b
