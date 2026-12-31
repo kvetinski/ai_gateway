@@ -8,7 +8,7 @@ RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTr
 # safetensors exports weights as mode 0600. Inference runs without root.
 RUN chmod 0444 /model/model.safetensors
 ENV HF_HUB_OFFLINE=1
-COPY *.py .
+COPY app.py .
 USER 65532
 RUN python -c "import app; assert app.encoder.get_sentence_embedding_dimension() == 384; assert app.redact(app.Batch(texts=['alice@example.org']))['texts'] == ['[EMAIL_1]']"
 CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8000","--no-access-log"]

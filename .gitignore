@@ -1,11 +1,34 @@
+# Local settings and credentials
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig
+kubeconfig.*
+/.aws/
+/.codex/
+/.agents/
+
+# Python environments and caches
 .venv/
 __pycache__/
 *.pyc
-*.tfstate*
+.coverage
+.pytest_cache/
+
+# Terraform local data and plans. Keep .terraform.lock.hcl tracked.
 .terraform/
+*.tfstate*
 *.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+
+# Builds, reports and local tools
 /bin/
 /reports/
-.coverage
 *.prof
+*.test
+.DS_Store
