@@ -1,4 +1,4 @@
-.PHONY: bootstrap up down test
+.PHONY: bootstrap up wait-ready down test
 bootstrap:
 	go mod download
 	docker compose version
@@ -6,6 +6,9 @@ up:
 	docker compose build gateway ai
 	docker compose up -d --no-build db ollama collector prometheus grafana jaeger
 	docker compose up -d --no-build --force-recreate ai mock-a mock-b gateway
+	$(MAKE) wait-ready
+wait-ready:
+	python3 tests/e2e/wait_ready.py
 down:
 	docker compose down
 test:
