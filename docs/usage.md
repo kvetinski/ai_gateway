@@ -53,12 +53,20 @@ client = OpenAI(
 )
 response = client.chat.completions.create(
     model="local",
-    messages=[{"role": "user", "content": "Explain a readiness probe in two sentences."}],
+    messages=[{
+        "role": "user",
+        "content": (
+            "Classify the following log into one of: database, network, storage. "
+            "Answer with a single label. Log: ERROR: no space left on device while writing file."
+        ),
+    }],
     temperature=0,
-    max_tokens=100,
+    max_tokens=16,
 )
 print(response.choices[0].message.content)
 ```
+
+Expect the label `Storage` for this example. Validate output before using it in automation. In a separate local test, Qwen confused [Kubernetes readiness and liveness probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/). Check technical answers against the source documentation.
 
 ## Search runbooks with MCP
 
