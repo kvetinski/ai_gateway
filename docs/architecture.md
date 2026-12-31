@@ -72,9 +72,11 @@ The gateway requests final stream usage for accounting, forwarding a usage-only 
 
 ## 3. Redact inside the local trust boundary
 
-The internal Python service receives original text over the private container network. It uses English Presidio recognizers and a bundled suffix list, applies request-local typed placeholders and discards the mapping. API keys are stored as digests. Raw prompts, completions and authorization tokens are excluded from application telemetry. If the redactor fails, the gateway blocks inference.
+The internal Python service receives original text over the private container network. It uses English Presidio recognizers and a bundled suffix list, applies request-local typed placeholders and discards the mapping. PostgreSQL stores client key digests. The gateway receives the original keys at startup. Raw prompts, completions and authorization tokens are excluded from application telemetry. If the redactor fails, the gateway blocks inference.
 
-The ingestion CLI redacts each runbook before splitting by headings. The tokenizer uses 200-token windows and a 170-token stride. MiniLM emits normalized 384-dimensional embeddings. An exact cosine-distance query retrieves three candidates. Evidence below 0.35 similarity is discarded. If none remain, the assistant abstains before inference. Small-corpus exact search avoids maintaining a vector index. Reevaluate the threshold and retrieval strategy when the corpus changes.
+The original Markdown is packaged in the gateway image. Ingestion redacts each runbook before splitting by headings. The tokenizer uses 200-token windows and a 170-token stride. MiniLM emits normalized 384-dimensional embeddings. A digest of the sanitized text and a model version label lets ingestion skip unchanged documents. Update the label in [the indexer](../internal/rag/index.go) when replacing the encoder.
+
+Both search paths use exact cosine distance in pgvector. The [MCP tool](usage.md#search-runbooks-with-mcp) returns up to ten ranked excerpts, with three by default. The assistant searches using the last user message and takes the top three, discarding evidence below 0.35 similarity. If none remain, the assistant abstains before inference. Small-corpus exact search avoids maintaining an approximate index. Reevaluate the threshold and retrieval strategy when the corpus changes.
 
 ## 4. Store accounting and vectors in one database
 
