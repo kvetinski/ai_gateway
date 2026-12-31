@@ -73,14 +73,29 @@ The mock aliases are unavailable in real mode. With a hosted key, real routing c
 
 | Command | Expected result |
 |---|---|
-| `make test` | Go race tests and Python outage tests pass. Requires Go 1.26, a C compiler and Python 3 |
+| `make test` | Go race tests pass along with Python tests for outages and cleanup. Requires Go 1.26, a C compiler and Python 3 |
 | `make docs-check` | Local Markdown links and documented Make targets resolve in a Git checkout |
 | `make eval` | The ingested stack meets the [deterministic thresholds](evals/README.md) across 40 cases |
 | `make eval-live` | The stack runs additional Qwen checks after `make models` |
 | `make benchmark` | k6 runs with 10, 50 and 100 concurrent clients |
-| `make down` | Compose services stop and named database and model volumes remain |
 
 [Testing and troubleshooting](docs/testing.md) covers the SDK, fault controls, dashboards, profiling and local reports. [Deploy to kind](deployments/README.md) to exercise a rolling restart with two gateway replicas.
+
+## Stop or reset the demo
+
+Run `make help` for the command list and `make status` to see Compose containers and local kind pods. To shut down both environments while keeping your Compose database and model downloads, run `make down` followed by `make kind-down`. This deletes the cluster's separate database.
+
+| Command | Effect |
+|---|---|
+| `make stop` | Stop Compose services and keep their containers |
+| `make restart` | Restart existing Compose containers and wait for gateway readiness |
+| `make down` | Remove Compose containers and the network. Keep PostgreSQL and Ollama volumes for the next `make up` |
+| `make infra-down` | Remove Terraform monitoring and keep the kind application running |
+| `make kind-down` | Remove monitoring, then delete the `ai-gateway` cluster and its database |
+| `make clean` | Remove Compose containers, network, database and downloaded models. Keep kind |
+| `make clean-all` | Run the `kind-down` and `clean` steps, then remove the local `aig-gateway:dev` and `aig-ai:dev` images |
+
+**Before deleting data**, save anything you need. The last four commands show the planned changes and require the exact target name, such as `kind-down`. Press Enter to cancel. Shared third-party images and Docker build caches remain.
 
 ## Boundaries
 

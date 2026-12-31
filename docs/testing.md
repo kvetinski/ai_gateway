@@ -12,7 +12,7 @@ make test
 make docs-check
 ```
 
-`make test` includes the Go integration suite and Python tests for the outage measurements. Use `make integration` to rerun the Go HTTP integration tests without the test cache. `make profile` runs an isolated Go benchmark and writes `reports/profile.txt`.
+`make test` includes the Go integration suite and Python tests for outage measurements and cleanup commands. The cleanup tests run Make in a temporary directory with stand-ins for Docker, kubectl, kind and Terraform. Use `make integration` to rerun the Go HTTP integration tests without the test cache. `make profile` runs an isolated Go benchmark and writes `reports/profile.txt`.
 
 The [GitHub Actions workflow](../.github/workflows/ci.yml) runs these checks on pushes and pull requests, except for profiling. Its second job builds the application images, starts the mock stack, ingests the corpus and runs deterministic evaluation and SDK checks. It uploads only the two evaluation reports. Live Qwen generation and the kind rollout are local tests.
 
@@ -81,4 +81,18 @@ If a demo is interrupted, clear the primary mock fault and allow 30 seconds for 
 curl -fsS http://127.0.0.1:18081/fault -H 'Content-Type: application/json' -d '{}'
 ```
 
-Stop services with `make down`. The named volumes preserve your database and model downloads. Treat `reports/` as private because the [kind workflow](../deployments/README.md) also stores cluster credentials there.
+## Check stop and restart
+
+With the demo running, use this sequence to verify that Compose can resume with the same data. The second status check should show stopped containers. The kind pods stay running throughout.
+
+```sh
+make status
+make stop
+make status
+make restart
+make smoke-test
+```
+
+After `make down`, use `make up` to recreate the containers with the existing volumes. After `make clean` or `make clean-all`, run `make up` and `make ingest` again. Run `make models` if you need local generation. See [cleanup options](../README.md#stop-or-reset-the-demo) for what each command removes.
+
+Treat `reports/` as private because the [kind workflow](../deployments/README.md) also stores cluster credentials there.

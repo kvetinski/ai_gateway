@@ -70,10 +70,12 @@ bash deployments/cluster.sh --set-string ollamaURL=http://ollama.example:11434/v
 
 ## Remove the disposable cluster
 
-Cluster deletion removes the database and logs. Save anything you need before teardown. Destroy the monitoring release while the cluster is reachable.
+Use `make status` to inspect the local cluster. To remove only the Terraform monitoring release and keep the application running, use `make infra-down`. Restore monitoring with `make infra-up`.
+
+**Cluster deletion removes the database and logs.** Save anything you need and stop any port-forwards. From the repository root, run the following command and type `kind-down` to confirm.
 
 ```sh
-export KUBECONFIG="$PWD/reports/kubeconfig"
-terraform -chdir=deployments/terraform destroy &&
-kind delete cluster --name ai-gateway --kubeconfig "$KUBECONFIG"
+make kind-down
 ```
+
+The command checks `reports/kubeconfig` for the `kind-ai-gateway` context and removes monitoring recorded in the default local Terraform workspace before deleting the cluster. If Terraform fails, the command stops and leaves the cluster available for troubleshooting. Compose stays intact. To remove both environments and the project images, use [`make clean-all`](../README.md#stop-or-reset-the-demo).
