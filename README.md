@@ -122,3 +122,7 @@ Mock controls accept `POST /fault` on localhost ports 18081 and 18082 with JSON 
 ## Boundaries
 
 This is a trusted, single-tenant development environment. Keep demo credentials, monitoring UIs, mock controls and internal services private. Rate limits and circuit state are per process. Presidio can miss PII and can redact technical names. Input filtering does not cover generated output. The live evaluation found imperfect citations and prompt-injection resistance. Use synthetic data for the demo and review the [evaluation methodology](evals/README.md) before using it to assess other models.
+
+## License
+
+The original code and documentation are available under the [MIT license](LICENSE). See [third-party components](THIRD_PARTY.md) for model licenses and demo credits.
